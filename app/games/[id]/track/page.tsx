@@ -4,6 +4,11 @@ import { requireStaff } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { ShotTracker } from "./shot-tracker";
 
+/** Server clock at render time (read after the request-time data, so it is per request). */
+async function renderTime() {
+  return Date.now();
+}
+
 export const metadata = { title: "Live tracking · Shot Chart" };
 
 export default async function TrackPage({ params }: PageProps<"/games/[id]/track">) {
@@ -19,6 +24,8 @@ export default async function TrackPage({ params }: PageProps<"/games/[id]/track
   if (!game) notFound();
 
   const team = game.seasons.teams;
+  // When this HTML was made; the tracker prefers a newer copy saved on the device (offline reload)
+  const renderedAt = await renderTime();
   const [{ data: players }, { data: shots }, { data: freeThrows }] = await Promise.all([
     supabase
       .from("players")
@@ -71,7 +78,9 @@ export default async function TrackPage({ params }: PageProps<"/games/[id]/track
               home_away: game.home_away,
               status: game.status,
               opp_score: game.opp_score ?? 0,
+              team_score: game.team_score,
             }}
+            renderedAt={renderedAt}
             teamName={team.name}
             rule={team.three_point_rule}
             players={roster.map((p) => ({

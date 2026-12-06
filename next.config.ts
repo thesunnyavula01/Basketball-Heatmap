@@ -6,6 +6,18 @@ const nextConfig: NextConfig = {
   // live game data anyway, so they render per request.
   // No Cloudflare Images binding is configured, so serve images as-is.
   images: { unoptimized: true },
+  // The service worker must always be re-checked so new deploys reach installed tablets
+  async headers() {
+    return [
+      {
+        source: "/sw.js",
+        headers: [
+          { key: "Cache-Control", value: "no-cache" },
+          { key: "Service-Worker-Allowed", value: "/" },
+        ],
+      },
+    ];
+  },
   turbopack: {
     rules: {
       "*.css": {

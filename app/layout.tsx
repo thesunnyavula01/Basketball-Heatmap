@@ -2,6 +2,8 @@ import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import type { CSSProperties } from "react";
+import { PendingSync } from "@/components/pending-sync";
+import { ServiceWorkerRegister } from "@/components/sw-register";
 import { SiteHeader } from "@/components/site-header";
 import { getTeam, textOn } from "@/lib/team";
 
@@ -18,6 +20,7 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "Shot Chart",
   description: "Live basketball shot charts, heatmaps and box scores",
+  appleWebApp: { capable: true, title: "Shot Chart", statusBarStyle: "default" },
 };
 
 /** Phone browsers tint their toolbar with the team color. */
@@ -45,6 +48,8 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
       <body className="min-h-full flex flex-col">
         <SiteHeader teamName={team ? `${team.name}${team.mascot ? ` ${team.mascot}` : ""}` : null} logoUrl={team?.logo_url ?? null} />
         {children}
+        <PendingSync />
+        <ServiceWorkerRegister />
       </body>
     </html>
   );

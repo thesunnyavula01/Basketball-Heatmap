@@ -20,7 +20,7 @@ Built with **Next.js** (App Router) and **Supabase** (Postgres, Auth and Realtim
 | `/login` | staff | Email and password sign in, forgot password |
 | `/admin` | staff | Roster, games, team settings and seasons |
 | `/admin/users` | admins | Invite staff, change roles, remove accounts |
-| `/games/[id]/track` | staff | Live shot entry, built for a tablet in landscape |
+| `/games/[id]/track` | staff | Live shot entry, built for a tablet in landscape; keeps working offline |
 
 ---
 
@@ -88,6 +88,19 @@ Real values live in `.env.local`, which git ignores; never commit it. `.env.exam
 3. They get an email, click the link, and choose a password. That's it.
 
 Public sign-up is turned off in Supabase, so an invite is the only way to get an account. Supabase's built-in email sender allows only a few emails an hour. Before inviting a whole staff, set up custom SMTP under **Authentication → Emails → SMTP Settings**.
+
+---
+
+## Scoring without Wi-Fi
+
+The live tracker keeps working if the gym connection drops:
+
+1. **Before tip-off, while online,** open the game's tracker on the tablet. Installing the app also helps: in Chrome, **Install app**; in Safari, **Share → Add to Home Screen**. This saves the page on the device.
+2. If the connection drops, keep logging. The status light changes to **Offline · N on this device**, and queued shots appear slightly dimmed.
+3. When the connection returns, everything uploads in order on its own. The light goes back to **All saved**. Reloading or closing the tab in between is fine.
+4. If the sign-in expired meanwhile, the tracker says so. Sign in again in a new tab, and uploading resumes.
+
+Don't clear the browser's site data while entries are waiting to upload: that is where they're stored.
 
 ---
 

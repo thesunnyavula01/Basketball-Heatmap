@@ -1,50 +1,40 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { Court, CourtLegend, type CourtShot } from "@/components/court";
 import { createClient } from "@/lib/supabase/client";
 import { isThreePointer, shotDistanceFt, type ThreePointRule } from "@/lib/court";
 import { boxScore, periodLabel } from "@/lib/stats";
+import {
+  currentView,
+  pendingCount,
+  toFt,
+  toShot,
+  TrackerStore,
+  type Base,
+  type FreeThrow,
+  type Op,
+  type Shot,
+  type ShotPatch,
+  type Status,
+} from "@/lib/tracker-store";
 
-type Shot = {
-  id: string;
-  player_id: string;
-  x_ft: number;
-  y_ft: number;
-  made: boolean;
-  is_three: boolean;
-  period: number;
-  created_at: string;
-  saving?: boolean;
-};
-type FreeThrow = { id: string; player_id: string; made: boolean; period: number; created_at: string; saving?: boolean };
 type Player = { id: string; name: string; short: string; number: number | null };
-type Status = "scheduled" | "live" | "final";
 type UndoEntry = { table: "shots" | "free_throws"; id: string; label: string };
 
-const SHOT_COLS = "id, player_id, x_ft, y_ft, made, is_three, period, created_at";
-const FT_COLS = "id, player_id, made, period, created_at";
-
-const toShot = (r: Record<string, unknown>): Shot => ({
-  id: String(r.id),
-  player_id: String(r.player_id),
-  x_ft: Number(r.x_ft),
-  y_ft: Number(r.y_ft),
-  made: Boolean(r.made),
-  is_three: Boolean(r.is_three),
-  period: Number(r.period),
-  created_at: String(r.created_at),
-});
-const toFt = (r: Record<string, unknown>): FreeThrow => ({
-  id: String(r.id),
-  player_id: String(r.player_id),
-  made: Boolean(r.made),
-  period: Number(r.period),
-  created_at: String(r.created_at),
-});
-
-function upsertById<T extends { id: string }>(list: T[], row: T): T[] {
-  return list.some((r) => r.id === row.id) ? list.map((r) => (r.id === row.id ? row : r)) : [...list, row];
+function describeRejected(op: Op) {
+  switch (op.kind) {
+    case "insert-shot":
+      return "A shot";
+    case "insert-ft":
+      return "A free throw";
+    case "update-shot":
+      return "A shot edit";
+    case "delete":
+      return "A delete";
+    case "game":
+      return "A score or status change";
+  }
 }
 
 export function ShotTracker({
@@ -54,17 +44,50 @@ export function ShotTracker({
   players,
   initialShots,
   initialFreeThrows,
+  renderedAt,
 }: {
-  game: { id: string; opponent: string; home_away: string; status: Status; opp_score: number };
+  game: { id: string; opponent: string; home_away: string; status: Status; opp_score: number; team_score: number | null };
   teamName: string;
   rule: ThreePointRule;
   players: Player[];
   initialShots: Shot[];
   initialFreeThrows: FreeThrow[];
+  /** Server time this page was rendered (ms) */
+  renderedAt: number;
 }) {
   const supabase = useMemo(() => createClient(), []);
-  const [shots, setShots] = useState<Shot[]>(initialShots);
-  const [fts, setFts] = useState<FreeThrow[]>(initialFreeThrows);
+  const [toast, setToast] = useState<{ kind: "error" | "info"; text: string } | null>(null);
+  const flash = useCallback((kind: "error" | "info", text: string) => {
+    setToast({ kind, text });
+  }, []);
+
+  // Offline-first store: changes are saved on this device, then uploaded in order
+  const [initialBase] = useState<Base>(() => ({
+    shots: initialShots,
+    fts: initialFreeThrows,
+    game: { opp_score: game.opp_score, team_score: game.team_score, status: game.status },
+  }));
+  const [store] = useState(
+    () =>
+      new TrackerStore(supabase, game.id, initialBase, renderedAt, (message, op) =>
+        flash("error", `${describeRejected(op)} was rejected by the server and removed: ${message}`),
+      ),
+  );
+  const [serverSnapshot] = useState(() => ({
+    base: initialBase,
+    outbox: [],
+    offline: false,
+    syncing: false,
+    needsSignIn: false,
+    lastSyncedAt: null,
+  }));
+  const snap = useSyncExternalStore(store.subscribe, store.getSnapshot, () => serverSnapshot);
+  const view = useMemo(() => currentView(snap), [snap]);
+  const { shots, fts, pendingIds } = view;
+  const oppScore = view.game.opp_score;
+  const status = view.game.status;
+  const queued = pendingCount(snap.outbox);
+
   const [period, setPeriod] = useState(() =>
     Math.max(1, ...initialShots.map((s) => s.period), ...initialFreeThrows.map((f) => f.period)),
   );
@@ -73,10 +96,7 @@ export function ShotTracker({
   );
   const [pending, setPending] = useState<{ x: number; y: number } | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [oppScore, setOppScore] = useState(game.opp_score);
-  const [status, setStatus] = useState<Status>(game.status);
   const [thisPeriodOnly, setThisPeriodOnly] = useState(false);
-  const [toast, setToast] = useState<{ kind: "error" | "info"; text: string } | null>(null);
   const [connection, setConnection] = useState<"connecting" | "live" | "offline">("connecting");
   const [undoStack, setUndoStack] = useState<UndoEntry[]>([]);
 
@@ -88,68 +108,62 @@ export function ShotTracker({
 
   const { byPlayer, total } = useMemo(() => boxScore(shots, fts), [shots, fts]);
 
-  const flash = useCallback((kind: "error" | "info", text: string) => {
-    setToast({ kind, text });
-  }, []);
   useEffect(() => {
     if (!toast) return;
-    const t = setTimeout(() => setToast(null), toast.kind === "error" ? 6000 : 2500);
+    const t = setTimeout(() => setToast(null), toast.kind === "error" ? 8000 : 2500);
     return () => clearTimeout(t);
   }, [toast]);
 
-  // ---------- Realtime: keep every open device in sync ----------
+  // ---------- Start uploading; Realtime keeps every open device in sync ----------
   useEffect(() => {
+    store.start();
     const channel = supabase
       .channel(`track-${game.id}`)
       .on("postgres_changes", { event: "*", schema: "public", table: "shots", filter: `game_id=eq.${game.id}` }, (p) => {
-        if (p.eventType === "DELETE") setShots((l) => l.filter((s) => s.id !== (p.old as { id: string }).id));
-        else setShots((l) => upsertById(l, toShot(p.new)));
+        if (p.eventType === "DELETE") store.applyRemote({ qid: "", kind: "delete", table: "shots", id: (p.old as { id: string }).id });
+        else store.applyRemote({ qid: "", kind: "insert-shot", row: toShot(p.new) });
       })
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "free_throws", filter: `game_id=eq.${game.id}` },
         (p) => {
-          if (p.eventType === "DELETE") setFts((l) => l.filter((f) => f.id !== (p.old as { id: string }).id));
-          else setFts((l) => upsertById(l, toFt(p.new)));
+          if (p.eventType === "DELETE")
+            store.applyRemote({ qid: "", kind: "delete", table: "free_throws", id: (p.old as { id: string }).id });
+          else store.applyRemote({ qid: "", kind: "insert-ft", row: toFt(p.new) });
         },
       )
       .on("postgres_changes", { event: "UPDATE", schema: "public", table: "games", filter: `id=eq.${game.id}` }, (p) => {
-        const row = p.new as { opp_score: number | null; status: Status };
-        setOppScore(row.opp_score ?? 0);
-        setStatus(row.status);
+        const row = p.new as { opp_score: number | null; team_score: number | null; status: Status };
+        store.applyRemote({ qid: "", kind: "game", patch: { opp_score: row.opp_score ?? 0, team_score: row.team_score, status: row.status } });
       })
-      .subscribe((s) =>
-        setConnection(s === "SUBSCRIBED" ? "live" : s === "CHANNEL_ERROR" || s === "TIMED_OUT" || s === "CLOSED" ? "offline" : "connecting"),
-      );
+      .subscribe((s) => {
+        setConnection(s === "SUBSCRIBED" ? "live" : s === "CHANNEL_ERROR" || s === "TIMED_OUT" || s === "CLOSED" ? "offline" : "connecting");
+        // (Re)connected: upload anything queued and catch up on changes missed while away
+        if (s === "SUBSCRIBED") store.sync({ refresh: true });
+      });
     return () => {
+      store.stop();
       supabase.removeChannel(channel);
     };
-  }, [supabase, game.id]);
+  }, [store, supabase, game.id]);
 
   // ---------- Keep games.team_score in step with logged points ----------
-  const syncedPts = useRef(total.pts);
   useEffect(() => {
-    if (total.pts === syncedPts.current) return;
-    const t = setTimeout(async () => {
-      const { error } = await supabase.from("games").update({ team_score: total.pts }).eq("id", game.id);
-      if (!error) syncedPts.current = total.pts;
-    }, 800);
+    if (total.pts === view.game.team_score || (total.pts === 0 && view.game.team_score == null)) return;
+    const t = setTimeout(() => store.enqueue({ kind: "game", patch: { team_score: total.pts } }), 800);
     return () => clearTimeout(t);
-  }, [total.pts, supabase, game.id]);
+  }, [total.pts, view.game.team_score, store]);
 
-  async function ensureLive() {
-    if (status !== "scheduled") return;
-    setStatus("live");
-    await supabase.from("games").update({ status: "live" }).eq("id", game.id);
+  function ensureLive() {
+    if (status === "scheduled") store.enqueue({ kind: "game", patch: { status: "live" } });
   }
 
-  // ---------- Logging ----------
-  async function logShot(made: boolean) {
+  // ---------- Logging (saved on this device first, uploaded in order) ----------
+  function logShot(made: boolean) {
     if (!pending || !playerId) return;
     const { x, y } = pending;
-    const tempId = `temp-${crypto.randomUUID()}`;
-    const optimistic: Shot = {
-      id: tempId,
+    const row: Shot = {
+      id: crypto.randomUUID(),
       player_id: playerId,
       x_ft: x,
       y_ft: y,
@@ -157,111 +171,50 @@ export function ShotTracker({
       is_three: isThreePointer(x, y, rule),
       period,
       created_at: new Date().toISOString(),
-      saving: true,
     };
-    setShots((l) => [...l, optimistic]);
+    store.enqueue({ kind: "insert-shot", row });
     setPending(null);
-    void ensureLive();
-
-    const { data, error } = await supabase
-      .from("shots")
-      .insert({ game_id: game.id, player_id: playerId, x_ft: x, y_ft: y, made, period })
-      .select(SHOT_COLS)
-      .single();
-    if (error || !data) {
-      setShots((l) => l.filter((s) => s.id !== tempId));
-      flash("error", `Shot not saved: ${error?.message ?? "no response"}. Check your connection and try again.`);
-      return;
-    }
-    const row = toShot(data);
-    setShots((l) => upsertById(l.filter((s) => s.id !== tempId), row));
+    ensureLive();
     setUndoStack((u) => [
       ...u,
       { table: "shots", id: row.id, label: `${label(row.player_id)} ${row.is_three ? "3PT" : "2PT"} ${row.made ? "make" : "miss"}` },
     ]);
   }
 
-  async function logFreeThrow(made: boolean) {
+  function logFreeThrow(made: boolean) {
     if (!playerId) return;
-    const tempId = `temp-${crypto.randomUUID()}`;
-    setFts((l) => [...l, { id: tempId, player_id: playerId, made, period, created_at: new Date().toISOString(), saving: true }]);
-    void ensureLive();
-
-    const { data, error } = await supabase
-      .from("free_throws")
-      .insert({ game_id: game.id, player_id: playerId, made, period })
-      .select(FT_COLS)
-      .single();
-    if (error || !data) {
-      setFts((l) => l.filter((f) => f.id !== tempId));
-      flash("error", `Free throw not saved: ${error?.message ?? "no response"}.`);
-      return;
-    }
-    const row = toFt(data);
-    setFts((l) => upsertById(l.filter((f) => f.id !== tempId), row));
+    const row: FreeThrow = { id: crypto.randomUUID(), player_id: playerId, made, period, created_at: new Date().toISOString() };
+    store.enqueue({ kind: "insert-ft", row });
+    ensureLive();
     setUndoStack((u) => [...u, { table: "free_throws", id: row.id, label: `${label(row.player_id)} FT ${row.made ? "make" : "miss"}` }]);
   }
 
-  async function removeRow(table: "shots" | "free_throws", id: string) {
-    const snapshotShots = shots;
-    const snapshotFts = fts;
-    if (table === "shots") setShots((l) => l.filter((s) => s.id !== id));
-    else setFts((l) => l.filter((f) => f.id !== id));
-    const { error } = await supabase.from(table).delete().eq("id", id);
-    if (error) {
-      setShots(snapshotShots);
-      setFts(snapshotFts);
-      flash("error", `Couldn't delete: ${error.message}`);
-      return false;
-    }
+  function removeRow(table: "shots" | "free_throws", id: string) {
+    store.enqueue({ kind: "delete", table, id });
     setUndoStack((u) => u.filter((e) => e.id !== id));
     return true;
   }
 
-  async function undo() {
+  function undo() {
     const last = undoStack.at(-1);
     if (!last) return;
-    if (await removeRow(last.table, last.id)) flash("info", `Undid: ${last.label}`);
+    if (removeRow(last.table, last.id)) flash("info", `Undid: ${last.label}`);
   }
 
-  async function updateShot(id: string, patch: Partial<Pick<Shot, "made" | "player_id" | "period">>) {
-    const before = shots.find((s) => s.id === id);
-    if (!before) return;
-    setShots((l) => l.map((s) => (s.id === id ? { ...s, ...patch, saving: true } : s)));
-    const { data, error } = await supabase.from("shots").update(patch).eq("id", id).select(SHOT_COLS).single();
-    if (error || !data) {
-      setShots((l) => l.map((s) => (s.id === id ? before : s)));
-      flash("error", `Couldn't update the shot: ${error?.message ?? "no response"}`);
-      return;
-    }
-    setShots((l) => upsertById(l, toShot(data)));
+  function updateShot(id: string, patch: ShotPatch) {
+    if (!shots.some((s) => s.id === id)) return;
+    store.enqueue({ kind: "update-shot", id, patch });
   }
 
-  async function adjustOpp(delta: number) {
-    const next = Math.max(0, oppScore + delta);
-    setOppScore(next);
-    void ensureLive();
-    const { error } = await supabase.from("games").update({ opp_score: next }).eq("id", game.id);
-    if (error) {
-      setOppScore(oppScore);
-      flash("error", `Opponent score not saved: ${error.message}`);
-    }
+  function adjustOpp(delta: number) {
+    store.enqueue({ kind: "game", patch: { opp_score: Math.max(0, oppScore + delta) } });
+    ensureLive();
   }
 
-  async function endGame() {
+  function endGame() {
     if (!window.confirm(`End the game at ${total.pts}-${oppScore}? You can still fix shots afterwards.`)) return;
-    setStatus("final");
-    const { error } = await supabase
-      .from("games")
-      .update({ status: "final", team_score: total.pts, opp_score: oppScore })
-      .eq("id", game.id);
-    if (error) {
-      setStatus("live");
-      flash("error", `Couldn't end the game: ${error.message}`);
-    } else {
-      syncedPts.current = total.pts;
-      flash("info", "Game marked final.");
-    }
+    store.enqueue({ kind: "game", patch: { status: "final", team_score: total.pts, opp_score: oppScore } });
+    flash("info", snap.offline ? "Game marked final on this device. It will upload when the connection is back." : "Game marked final.");
   }
 
   // ---------- Court interactions ----------
@@ -270,13 +223,12 @@ export function ShotTracker({
     setPending(pt);
   }
   function onShotClick(id: string) {
-    if (id.startsWith("temp-")) return;
     setPending(null);
     setEditingId((cur) => (cur === id ? null : id));
   }
   function onPlayerTap(id: string) {
     if (editingId) {
-      void updateShot(editingId, { player_id: id });
+      updateShot(editingId, { player_id: id });
       return;
     }
     setPlayerId(id);
@@ -285,10 +237,24 @@ export function ShotTracker({
   const editing = editingId ? shots.find((s) => s.id === editingId) : undefined;
   const visibleShots: CourtShot[] = shots
     .filter((s) => !thisPeriodOnly || s.period === period)
-    .map((s) => ({ ...s, faded: s.saving, highlighted: s.id === editingId }));
+    .map((s) => ({ ...s, faded: pendingIds.has(s.id), highlighted: s.id === editingId }));
   const maxPeriod = Math.max(4, period, ...shots.map((s) => s.period), ...fts.map((f) => f.period));
   const pendingThree = pending ? isThreePointer(pending.x, pending.y, rule) : false;
   const activePlayer = editing ? editing.player_id : playerId;
+
+  // One status light for saving + live sync
+  const sync =
+    snap.needsSignIn
+      ? { color: "bg-red-500", text: `Sign in to upload ${queued || ""}`.trim() }
+      : snap.offline && queued
+      ? { color: "bg-red-500", text: `Offline · ${queued} on this device` }
+      : snap.offline
+        ? { color: "bg-red-500", text: "Offline" }
+        : queued
+          ? { color: "bg-amber-400 animate-pulse", text: `Saving ${queued}…` }
+          : connection === "live"
+            ? { color: "bg-emerald-400", text: "All saved" }
+            : { color: "bg-amber-400", text: "Reconnecting" };
 
   return (
     <div className="space-y-3">
@@ -319,11 +285,9 @@ export function ShotTracker({
           </div>
         </div>
         <div className="flex items-center gap-3 text-sm">
-          <span className="flex items-center gap-1.5" title="Realtime sync with other devices">
-            <span
-              className={`h-2.5 w-2.5 rounded-full ${connection === "live" ? "bg-emerald-400" : connection === "offline" ? "bg-red-500" : "bg-amber-400"}`}
-            />
-            {connection === "live" ? "Synced" : connection === "offline" ? "Offline" : "Connecting"}
+          <span className="flex items-center gap-1.5" role="status" title="Saving and live sync with other devices">
+            <span className={`h-2.5 w-2.5 rounded-full ${sync.color}`} />
+            {sync.text}
           </span>
           <span className="rounded bg-white/15 px-2 py-0.5 font-semibold uppercase">{status}</span>
           {status !== "final" ? (
@@ -333,6 +297,21 @@ export function ShotTracker({
           ) : null}
         </div>
       </div>
+
+      {snap.needsSignIn && (
+        <div role="alert" className="rounded-xl border border-red-300 bg-red-50 px-4 py-2.5 text-sm text-red-900 dark:border-red-800 dark:bg-red-950 dark:text-red-100">
+          <span className="font-semibold">Your sign-in has expired.</span> {queued ? `${queued} ${queued === 1 ? "entry is" : "entries are"} saved on this device.` : ""}{" "}
+          <a href={`/login?next=${encodeURIComponent(`/games/${game.id}/track`)}`} target="_blank" rel="noreferrer" className="font-semibold underline">
+            Sign in again in a new tab
+          </a>
+          , then come back here. Uploading resumes on its own.
+        </div>
+      )}
+      {snap.offline && (
+        <div role="status" className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100">
+          <span className="font-semibold">No connection.</span> Keep logging: {queued ? `${queued} ${queued === 1 ? "entry is" : "entries are"} saved on this device and` : "new entries are saved on this device and"} will upload automatically when the connection is back. Don&apos;t clear this browser&apos;s data until then.
+        </div>
+      )}
 
       <div className="grid gap-3 md:grid-cols-[minmax(0,1.3fr)_minmax(300px,1fr)]">
         {/* Court */}
@@ -449,8 +428,8 @@ export function ShotTracker({
                     </button>
                   ) : (
                     <button
-                      onClick={async () => {
-                        if (await removeRow("shots", editing.id)) setEditingId(null);
+                      onClick={() => {
+                        if (removeRow("shots", editing.id)) setEditingId(null);
                       }}
                       className="h-11 rounded-lg border border-red-300 font-semibold text-red-700 hover:bg-red-50 dark:border-red-800 dark:text-red-400 dark:hover:bg-red-950"
                     >
@@ -460,8 +439,8 @@ export function ShotTracker({
                 </div>
                 {editing.period !== period && (
                   <button
-                    onClick={async () => {
-                      if (await removeRow("shots", editing.id)) setEditingId(null);
+                    onClick={() => {
+                      if (removeRow("shots", editing.id)) setEditingId(null);
                     }}
                     className="w-full py-1 text-sm text-red-600 hover:underline"
                   >

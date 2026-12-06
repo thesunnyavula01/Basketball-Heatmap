@@ -110,7 +110,7 @@ Cloudflare handles two kinds of variables differently. `NEXT_PUBLIC_*` values ar
 **Check:** create 10 players and 1 game, then see them on the public `/players` page.
 
 ## Phase 5: Court and live shot entry ✅ built (2026-12-05)
-**As built:** `components/court.tsx` draws the court for the team's rule. HS has a 12' lane and no restricted arc; NBA has a 16' lane, a restricted arc and 22' corners. `lib/stats.ts` holds the box-score math. The tracker at `/games/[id]/track` writes straight from the browser with the scorer's session, so RLS enforces staff-only access. New shots appear instantly and roll back with an error if the save fails. Supabase Realtime keeps every open device in sync for shots, free throws and the `games` row (migration `20261206000000_realtime_games.sql`). `games.team_score` follows the logged points automatically. The opponent's score is entered with ±1/2/3 buttons. Logging the first shot sets a scheduled game to live. Undo removes the last entry made on this device. The app's 3-point check matched the database at 1,518 sampled points. **Not yet supported:** saving shots while offline. A failed save is rolled back and shown, not queued.
+**As built:** `components/court.tsx` draws the court for the team's rule. HS has a 12' lane and no restricted arc; NBA has a 16' lane, a restricted arc and 22' corners. `lib/stats.ts` holds the box-score math. The tracker at `/games/[id]/track` writes straight from the browser with the scorer's session, so RLS enforces staff-only access. New shots appear instantly and roll back with an error if the save fails. Supabase Realtime keeps every open device in sync for shots, free throws and the `games` row (migration `20261206000000_realtime_games.sql`). `games.team_score` follows the logged points automatically. The opponent's score is entered with ±1/2/3 buttons. Logging the first shot sets a scheduled game to live. Undo removes the last entry made on this device. The app's 3-point check matched the database at 1,518 sampled points. Saving shots while offline was added in Phase 8.
 
 - `components/Court.tsx`: an SVG half court drawn in feet (`viewBox="0 0 50 47"`) with the lane, free-throw circle, restricted arc, 3-point arc with straight corner lines, rim and backboard. It uses a dark theme like the reference image.
 - `/games/[id]/track` is built for a tablet in landscape:
@@ -144,3 +144,32 @@ Cloudflare handles two kinds of variables differently. `NEXT_PUBLIC_*` values ar
 - Short README covering setup steps, environment variables and how to invite staff.
 
 **Check:** on the production URL, an invited scorer logs a full mock game on a tablet, and a signed-out phone sees the updated charts.
+
+## Phase 8: Offline shot logging ✅ built (2026-12-05)
+Goal: a scorer can keep logging when the gym Wi-Fi drops, and nothing is lost or doubled.
+
+**As built:**
+- **Saved on the device first.** `lib/tracker-store.ts` writes every change to a per-game "outbox" in localStorage before sending it: shots, free throws, edits, deletes, opponent score and game status. The screen shows server-confirmed rows plus the outbox, so queued entries look normal, just dimmed.
+- **Uploads are safe to retry.** Entries are sent in order, one at a time. Rows get their UUIDs on the device, and inserts are upserts that ignore duplicates, so a retry after a lost reply can't create a second shot.
+- **Retries.** Network errors, timeouts and 5xx responses retry with backoff (2 s up to 30 s), and right away when the browser comes back online or Realtime reconnects. A change the database refuses (for example the player-on-team check) is dropped and reported, so one bad entry can't block the queue.
+- **Expired sessions** keep entries on the device and ask the scorer to sign in again in a new tab.
+- **Fewer requests.** An edit to a queued shot merges into its insert. Undoing a queued shot cancels it. Opponent-score taps merge into one update. Nothing merges into a request that is already being sent.
+- **Several tabs.** A Web Lock lets only one tab upload a game's queue, and storage events keep open tabs in step.
+- **Reload with no connection.** The store keeps the latest copy of the game on the device. A reload with no connection starts from that copy, because it's newer than the cached HTML, then refreshes from the server once online.
+- **Installable app.** `app/manifest.ts` (team name and color, with icons in `public/icons/` and `app/apple-icon.png`) lets staff add the app to a tablet's home screen.
+- **Service worker** (`public/sw.js`, registered in production only):
+  - Pages: network first, falling back to the last good copy, then `/offline`.
+  - `/_next/static`: cache first.
+  - The page tells the worker which scripts it loaded, so a tracker opened once online also reopens offline. Staff forms and sign-in pages are never cached. Supabase requests aren't touched.
+- **Site-wide banner.** `components/pending-sync.tsx` keeps uploading queued entries from any page, and says so, if the scorer leaves the tracker before they're sent.
+
+**Tested:**
+- A Node harness ran the store against a fake Supabase with offline, lost-reply, reject and expired-session modes. All 9 scenarios passed.
+- In Chrome, a temporary page that was not committed showed the queue, both banners and saving to the device. With the server stopped, the tracker reloaded from the service worker with its queued entries, and a never-opened page showed `/offline`.
+- The real signed-in upload path still needs a check on a tablet: turn Wi-Fi off, log shots, turn it back on.
+
+**Limits:**
+- The tracker page must be opened once while online, before tip-off.
+- Queued entries live in that browser's storage. Clearing site data before they upload deletes them.
+- When two devices edit the same shot offline, the last upload wins.
+
