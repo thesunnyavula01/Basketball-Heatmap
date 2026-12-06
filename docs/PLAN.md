@@ -75,7 +75,9 @@ Cloudflare handles two kinds of variables differently. `NEXT_PUBLIC_*` values ar
 
 ---
 
-## Phase 2: Scaffold and database
+## Phase 2: Scaffold and database ✅ done (2026-12-05)
+**As built:** Next.js 16.5 with `@opennextjs/cloudflare` 1.20. Cache Components are **off** because OpenNext doesn't fully support them yet. The migration is `supabase/migrations/20261205000000_init.sql`. A trigger computes `is_three` from the team's `three_point_rule` (`hs`/`college`/`nba`), mirrored in `lib/court.ts`. `shots` and `free_throws` are in the Realtime publication. No R2/ISR cache is configured. Supabase CLI v3 needs `--remote` (`npm run db:push`).
+
 - `npx create-next-app@latest . --ts --tailwind --app --eslint`. Add `@supabase/supabase-js` and `@supabase/ssr`, then run `supabase init`.
 - `lib/supabase/client.ts` (browser), `lib/supabase/server.ts` (server components and server actions), `lib/supabase/admin.ts` (service-role key, server only).
 - Migration `0001_init.sql`: the tables above, foreign keys, indexes on `shots(game_id)` and `shots(player_id)`, and row-level security policies.
@@ -89,7 +91,7 @@ Cloudflare handles two kinds of variables differently. `NEXT_PUBLIC_*` values ar
 
 ## Phase 3: Login
 - `/login` page with email + password, using `signInWithPassword`, plus a "Forgot password" flow.
-- `middleware.ts` refreshes the session using the `@supabase/ssr` approach and redirects signed-out users away from `/admin/*` and `/games/*/track`.
+- `proxy.ts` (Next 16 renamed `middleware.ts` to `proxy.ts`) refreshes the session using the `@supabase/ssr` approach and redirects signed-out users away from `/admin/*` and `/games/*/track`.
 - Header: sign in or out, and the user's name when signed in.
 - `/admin/users` (admin only): invite staff by email with `auth.admin.inviteUserByEmail` in a server action, which creates the `profiles` row.
 - The first admin is created by hand in the Supabase dashboard, then given `role = 'admin'` in SQL.

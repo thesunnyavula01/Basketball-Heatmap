@@ -1,0 +1,27 @@
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	// Must match the Worker name in the Cloudflare dashboard
+	// (https://basketball-heatmap.<subdomain>.workers.dev)
+	"name": "basketball-heatmap",
+	"main": ".open-next/worker.js",
+	"compatibility_date": "2026-12-01",
+	"compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+	"assets": {
+		"directory": ".open-next/assets",
+		"binding": "ASSETS"
+	},
+	"services": [
+		{
+			// Self-reference binding used by OpenNext; must match "name" above
+			"binding": "WORKER_SELF_REFERENCE",
+			"service": "basketball-heatmap"
+		}
+	],
+	"observability": {
+		"enabled": true
+	}
+	// No "vars" here on purpose:
+	// - NEXT_PUBLIC_* values are Cloudflare BUILD variables (inlined at build time)
+	// - SUPABASE_SERVICE_ROLE_KEY is a runtime Secret set in the dashboard
+	// Secrets survive `wrangler deploy`; plain dashboard vars would not.
+}

@@ -62,6 +62,18 @@ That command should print `.env.local`. If it prints nothing, **stop**. Don't co
 
 `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` in `.env.example` are optional. You only need them to deploy from your own machine or a CI job without running `npx wrangler login`. With GitHub-connected builds, leave them blank.
 
+## Everyday commands (after Phase 2)
+| Command | What it does |
+|---|---|
+| `npm run dev` | Local dev server at http://localhost:3000 |
+| `npm run preview` | Builds and runs the app in the local Cloudflare Workers runtime at http://localhost:8787 |
+| `npm run db:push` | Applies new files in `supabase/migrations/` to your Supabase project |
+| `npm run db:types` | Regenerates `types/database.ts` after a schema change |
+
+The Supabase CLI commands need `SUPABASE_ACCESS_TOKEN` and `SUPABASE_DB_PASSWORD` in your shell environment, not just in `.env.local`. Running `npx supabase link --project-ref <ref>` once links the folder to your project.
+
+**Demo data:** Phase 2 loaded a "Demo Team" with 10 players and 2 games. Remove it any time in the Supabase SQL editor with `delete from public.teams where name = 'Demo Team';`.
+
 ## 6. Tools on your machine
 - **Node.js 20 LTS or newer**: run `node -v` to check.
 - **Supabase CLI** and **Wrangler** run through `npx` once Phase 2 installs them, so nothing extra needs installing now.
