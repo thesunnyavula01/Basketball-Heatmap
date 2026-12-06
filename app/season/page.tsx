@@ -59,6 +59,7 @@ export default async function SeasonPage({ searchParams }: PageProps<"/season">)
           games={games.map(gameOption)}
           defaultView="zones"
           emptyText="No shots logged this season yet."
+          exportTitle={`${team.name}${team.mascot ? ` ${team.mascot}` : ""} · ${season.label}`}
         />
       </Panel>
 

@@ -100,6 +100,7 @@ export default async function PlayerPage({ params, searchParams }: PageProps<"/p
             rule={team.three_point_rule}
             games={games.map(gameOption)}
             emptyText="No shots logged for this player yet."
+            exportTitle={`${player.jersey_number != null ? `#${player.jersey_number} ` : ""}${playerName(player)}${season ? ` · ${season.label}` : ""}`}
           />
         </Panel>
 

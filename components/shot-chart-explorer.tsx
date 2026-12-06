@@ -1,8 +1,9 @@
 "use client";
 
-import { useId, useMemo, useState } from "react";
+import { useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Court, CourtLegend } from "@/components/court";
 import { COURT_LENGTH, COURT_WIDTH, type ThreePointRule } from "@/lib/court";
+import { canShareFiles, chartToPng, downloadBlob, shareBlob, slugify, type ExportLegend } from "@/lib/export-chart";
 import { pct, periodLabel } from "@/lib/stats";
 import {
   baselineLabel,
@@ -50,6 +51,7 @@ export function ShotChartExplorer({
   games,
   defaultView = "shots",
   emptyText = "No shots logged yet.",
+  exportTitle,
 }: {
   shots: ChartShot[];
   rule: ThreePointRule;
@@ -59,6 +61,8 @@ export function ShotChartExplorer({
   games?: Option[];
   defaultView?: View;
   emptyText?: string;
+  /** Title on exported PNGs, e.g. "Demo Team Eagles · 2026-27" */
+  exportTitle?: string;
 }) {
   const [view, setView] = useState<View>(defaultView);
   const [player, setPlayer] = useState("");
@@ -107,6 +111,33 @@ export function ShotChartExplorer({
 
   const zoneData = useMemo(() => zoneStats(visible, rule), [visible, rule]);
   const filtered = Boolean(player || game || period || result !== "all");
+  const chartRef = useRef<HTMLDivElement>(null);
+
+  const summaryText = `FG ${summary.fgm}/${summary.fga} (${pct(summary.fgm, summary.fga)}%) · 3PT ${summary.fg3m}/${summary.fg3a} (${pct(summary.fg3m, summary.fg3a)}%)`;
+  const legend: ExportLegend =
+    view === "shots"
+      ? { kind: "dots" }
+      : view === "heat"
+        ? { kind: "gradient", left: "Fewer shots", right: "More shots", stops: HEAT_STOPS.map((s) => s.color), note: "Shot density" }
+        : result === "all"
+          ? {
+              kind: "gradient",
+              left: "Cold",
+              right: "Hot",
+              stops: [heatColor(-1, 0), heatColor(0, 0), heatColor(1, 0)],
+              note: `FG% vs. ${baselineLabel(rule)} (±${HEAT_RANGE * 100} pts = full color)`,
+            }
+          : { kind: "gradient", left: "Few", right: "Many", stops: [frequencyColor(0), frequencyColor(0.3)], note: `Share of ${result} by zone` };
+  // What the chart currently shows, for the PNG's subtitle and file name
+  const filterText = [
+    VIEWS.find((v) => v.id === view)!.label,
+    player ? playerOpts.find((p) => p.id === player)?.label : null,
+    game ? gameOpts.find((g) => g.id === game)?.label : null,
+    period ? periodLabel(Number(period)) : null,
+    result === "makes" ? "Makes only" : result === "misses" ? "Misses only" : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
   const select =
     "h-9 rounded-md border border-zinc-300 bg-white px-2 text-sm dark:border-zinc-700 dark:bg-zinc-900 max-w-full";
@@ -172,13 +203,10 @@ export function ShotChartExplorer({
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Segmented label="View" value={view} onChange={setView} options={VIEWS} strong />
-        <div className="font-mono text-sm tabular-nums text-zinc-600 dark:text-zinc-400">
-          FG {summary.fgm}/{summary.fga} ({pct(summary.fgm, summary.fga)}%) · 3PT {summary.fg3m}/{summary.fg3a} (
-          {pct(summary.fg3m, summary.fg3a)}%)
-        </div>
+        <div className="font-mono text-sm tabular-nums text-zinc-600 dark:text-zinc-400">{summaryText}</div>
       </div>
 
-      <div className="relative mx-auto max-w-2xl overflow-hidden rounded-xl shadow-sm">
+      <div ref={chartRef} className="relative mx-auto max-w-2xl overflow-hidden rounded-xl shadow-sm">
         <Court
           rule={rule}
           shots={
@@ -201,25 +229,15 @@ export function ShotChartExplorer({
       </div>
 
       <div className="mx-auto flex max-w-2xl flex-wrap items-center justify-between gap-2">
-        {view === "shots" && <CourtLegend />}
-        {view === "zones" &&
-          (result === "all" ? (
-            <GradientLegend
-              left="Cold"
-              right="Hot"
-              stops={[heatColor(-1, 0), heatColor(0, 0), heatColor(1, 0)]}
-              note={`FG% vs. ${baselineLabel(rule)} (±${HEAT_RANGE * 100} pts = full color)`}
-            />
-          ) : (
-            <GradientLegend
-              left="Few"
-              right="Many"
-              stops={[frequencyColor(0), frequencyColor(0.3)]}
-              note={`Share of ${result} by zone`}
-            />
-          ))}
-        {view === "heat" && (
-          <GradientLegend left="Fewer shots" right="More shots" stops={HEAT_STOPS.map((s) => s.color)} note="Shot density" />
+        {legend.kind === "dots" ? <CourtLegend /> : <GradientLegend {...legend} />}
+        {visible.length > 0 && (
+          <ExportButtons
+            getSvg={() => chartRef.current?.querySelector("svg") ?? null}
+            title={exportTitle ?? "Shot chart"}
+            subtitle={filterText}
+            summary={summaryText}
+            legend={legend}
+          />
         )}
       </div>
 
@@ -260,6 +278,70 @@ function Segmented<T extends string>({
           {o.label}
         </button>
       ))}
+    </div>
+  );
+}
+
+const noopSubscribe = () => () => {};
+
+/** "Download PNG", plus "Share" where the browser can share image files (most phones). */
+function ExportButtons({
+  getSvg,
+  title,
+  subtitle,
+  summary,
+  legend,
+}: {
+  getSvg: () => SVGSVGElement | null;
+  title: string;
+  subtitle: string;
+  summary: string;
+  legend: ExportLegend;
+}) {
+  const canShare = useSyncExternalStore(noopSubscribe, canShareFiles, () => false);
+  const [busy, setBusy] = useState<"download" | "share" | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  async function run(kind: "download" | "share") {
+    const svg = getSvg();
+    if (!svg) return;
+    setBusy(kind);
+    setError(null);
+    try {
+      const blob = await chartToPng(svg, {
+        title,
+        subtitle,
+        summary,
+        legend,
+        footer: `${window.location.host}${window.location.pathname}`,
+      });
+      const filename = `${slugify(`${title} ${subtitle}`) || "shot-chart"}.png`;
+      if (kind === "share" && (await shareBlob(blob, filename, `${title} · ${subtitle}`))) return;
+      downloadBlob(blob, filename);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not export the chart.");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  const btn =
+    "inline-flex h-8 items-center gap-1.5 rounded-md border border-zinc-300 px-3 text-sm font-medium hover:bg-zinc-50 disabled:opacity-50 dark:border-zinc-700 dark:hover:bg-zinc-900";
+  return (
+    <div className="ml-auto flex flex-wrap items-center gap-2">
+      {error && (
+        <span role="alert" className="text-xs text-red-600">
+          {error}
+        </span>
+      )}
+      {canShare && (
+        <button onClick={() => run("share")} disabled={busy !== null} className={btn}>
+          {busy === "share" ? "Preparing…" : "Share"}
+        </button>
+      )}
+      <button onClick={() => run("download")} disabled={busy !== null} className={btn}>
+        {busy === "download" ? "Preparing…" : "Download PNG"}
+      </button>
     </div>
   );
 }

@@ -27,7 +27,7 @@ Then go to https://supabase.com/dashboard/account/tokens, generate a personal ac
 - "Confirm email" can stay on. Invited users confirm by accepting the invite.
 
 **Authentication → URL Configuration**
-- **Site URL**: `http://localhost:3000` for now. Change it to the Cloudflare production URL in Phase 7.
+- **Site URL**: `http://localhost:3000` for now. Change it to the production URL when you go live (see "Going to production" in the [README](../README.md#going-to-production-one-time)).
 - **Redirect URLs**: add `http://localhost:3000/**` and `http://localhost:8787/**` (the local Workers preview). Once the Worker exists, also add `https://*.<your-subdomain>.workers.dev/**`, and your custom domain if you use one.
 
 **Authentication → Email Templates** (optional): change the *Invite user* and *Reset password* wording to mention the team and app.

@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import type { CSSProperties } from "react";
@@ -19,6 +19,12 @@ export const metadata: Metadata = {
   title: "Shot Chart",
   description: "Live basketball shot charts, heatmaps and box scores",
 };
+
+/** Phone browsers tint their toolbar with the team color. */
+export async function generateViewport(): Promise<Viewport> {
+  const team = await getTeam();
+  return { themeColor: team?.primary_color ?? "#0b3d91" };
+}
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {
   const team = await getTeam();

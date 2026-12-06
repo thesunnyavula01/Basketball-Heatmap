@@ -121,6 +121,7 @@ export default async function GamePage({ params }: PageProps<"/games/[id]">) {
             shots={shots}
             rule={team.three_point_rule}
             players={players.map(playerOption)}
+            exportTitle={`${team.name} ${game.home_away === "away" ? "@" : "vs"} ${game.opponent} · ${formatGameDate(game.game_date)}`}
             emptyText={game.status === "scheduled" ? "This game hasn't started yet." : "No shots logged for this game."}
           />
         </Panel>

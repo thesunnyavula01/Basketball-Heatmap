@@ -134,7 +134,9 @@ Cloudflare handles two kinds of variables differently. `NEXT_PUBLIC_*` values ar
 
 **Check:** the seeded data shows correct percentages per zone, the filters change both views, and pages load on a phone while signed out.
 
-## Phase 7: Polish and deployment
+## Phase 7: Polish and deployment ✅ built (2026-12-05); production setup is in the dashboard
+**As built:** every public route, the tracker and `/admin` have a `loading.tsx` skeleton shaped like the real page (`components/skeletons.tsx`). `app/error.tsx` shows a friendly message with a **Try again** button (Next 16's `retry`), says when the device is offline, and shows the error reference. `app/global-error.tsx` covers a failing root layout, and `app/not-found.tsx` handles bad player and game links. Phone browsers tint their toolbar with the team color (`generateViewport`). Every chart has **Download PNG**, plus **Share** where the browser can share files (most phones). `lib/export-chart.ts` draws a 2160 px card in the browser: a team-colored title with the active filters, the court, a legend and the FG summary. It was checked for all three views. `README.md` covers setup, environment variables, inviting staff and the production steps. **Left for you, in the Cloudflare and Supabase dashboards:** the optional custom domain, the production `NEXT_PUBLIC_SITE_URL`, Supabase's Site URL and redirect URLs, custom SMTP, and the end-to-end check on the production URL.
+
 - Responsive layout for phones and tablets, loading and empty states, error messages.
 - Production on Cloudflare: optionally attach a custom domain to the Worker (Settings → Domains & Routes). Set `NEXT_PUBLIC_SITE_URL` (build variable) and Supabase's Site URL and redirect URLs to the production domain, then redeploy.
 - Keep server code on APIs the Workers runtime supports (`nodejs_compat` covers what `@supabase/ssr` needs). Avoid Node-only libraries such as `sharp` and native modules. PNG export (below) is done in the browser for this reason.
