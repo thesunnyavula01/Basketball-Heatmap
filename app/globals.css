@@ -3,6 +3,8 @@
 :root {
   --background: #ffffff;
   --foreground: #171717;
+  /* Team color; Phase 4 sets it from the team record */
+  --brand: #0b3d91;
 }
 
 @theme inline {

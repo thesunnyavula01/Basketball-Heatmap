@@ -74,6 +74,37 @@ The Supabase CLI commands need `SUPABASE_ACCESS_TOKEN` and `SUPABASE_DB_PASSWORD
 
 **Demo data:** Phase 2 loaded a "Demo Team" with 10 players and 2 games. Remove it any time in the Supabase SQL editor with `delete from public.teams where name = 'Demo Team';`.
 
+## Phase 3: staff login setup (one time)
+
+### A. Create the first admin
+Signups are off, so the very first account is made by hand. Every later account comes from the in-app invite page.
+1. Supabase → **Authentication → Users → Add user → Create new user**. Enter your email and a password, and tick **Auto Confirm User**.
+2. Supabase → **SQL Editor**, run (with your email):
+   ```sql
+   insert into public.profiles (id, display_name, role)
+   select id, 'Your Name', 'admin' from auth.users where email = 'you@example.com';
+   ```
+3. Sign in at `/login`. You land on `/admin`. **Staff accounts** is where you invite everyone else.
+
+### B. Email templates (required for invites and password resets)
+Supabase's default email links don't work with server-side sign-in. In **Authentication → Emails → Templates**, replace the link in two templates:
+
+**Invite user**:
+```html
+<h2>You're invited to the Shot Chart staff</h2>
+<p><a href="{{ .RedirectTo }}&token_hash={{ .TokenHash }}&type=invite">Accept the invite and choose a password</a></p>
+```
+
+**Reset password**:
+```html
+<h2>Reset your Shot Chart password</h2>
+<p><a href="{{ .RedirectTo }}&token_hash={{ .TokenHash }}&type=recovery">Choose a new password</a></p>
+```
+
+`{{ .RedirectTo }}` is the app's own `/auth/confirm?next=/account/set-password` address, built from `NEXT_PUBLIC_SITE_URL`. **It only works if that address is on Supabase's Redirect URLs list**: `http://localhost:3000/**` locally, and `https://basketball-heatmap.<subdomain>.workers.dev/**` in production. If it isn't on the list, Supabase falls back to the Site URL and the link breaks.
+
+**Email sending limits:** Supabase's built-in email sender only allows a few emails per hour and is meant for testing. Before inviting a whole staff, set up custom SMTP (any provider, e.g. Resend or your school's mail) under **Authentication → Emails → SMTP Settings**.
+
 ## 6. Tools on your machine
 - **Node.js 20 LTS or newer**: run `node -v` to check.
 - **Supabase CLI** and **Wrangler** run through `npx` once Phase 2 installs them, so nothing extra needs installing now.

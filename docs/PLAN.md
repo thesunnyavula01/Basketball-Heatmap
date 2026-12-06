@@ -89,9 +89,11 @@ Cloudflare handles two kinds of variables differently. `NEXT_PUBLIC_*` values ar
 
 **Check:** `supabase db push` succeeds, the tables appear in the dashboard, and a signed-out request can read data but cannot insert it. `npm run preview` serves the app in the local Workers runtime, and the first Cloudflare build on `main` succeeds.
 
-## Phase 3: Login
+## Phase 3: Login ✅ done (2026-12-05)
+**As built:** session refresh lives in **`middleware.ts` (edge runtime)**, not `proxy.ts`. Next 16's `proxy.ts` is Node-only, which OpenNext supports on Cloudflare only experimentally, so the build warning about the deprecated `middleware` name is expected. Email links land on `/auth/confirm` (`token_hash` + `type`, with a PKCE `code` fallback) and need the custom email templates in `docs/SETUP.md`. Staff management uses the service-role client in admin-only server actions: invite, change role, resend invite, remove. Admins can't demote or remove themselves.
+
 - `/login` page with email + password, using `signInWithPassword`, plus a "Forgot password" flow.
-- `proxy.ts` (Next 16 renamed `middleware.ts` to `proxy.ts`) refreshes the session using the `@supabase/ssr` approach and redirects signed-out users away from `/admin/*` and `/games/*/track`.
+- Middleware refreshes the session using the `@supabase/ssr` approach and redirects signed-out users away from `/admin/*` and `/games/*/track`.
 - Header: sign in or out, and the user's name when signed in.
 - `/admin/users` (admin only): invite staff by email with `auth.admin.inviteUserByEmail` in a server action, which creates the `profiles` row.
 - The first admin is created by hand in the Supabase dashboard, then given `role = 'admin'` in SQL.
