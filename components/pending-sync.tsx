@@ -1,10 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 
-type Item = { gameId: string; count: number };
+type Item = { gameId: string; count: number; href?: string };
 
 /**
  * If the scorer left the tracker with entries still saved on this device
@@ -13,8 +13,10 @@ type Item = { gameId: string; count: number };
  */
 export function PendingSync() {
   const pathname = usePathname();
+  const searchParams = useSearchParams();
   const [items, setItems] = useState<Item[]>([]);
-  const onTracker = /^\/games\/[^/]+\/track/.test(pathname);
+  // A game page in edit mode is the tracker
+  const onTracker = /^\/t\/[^/]+\/games\/[^/]+$/.test(pathname) && searchParams.get("edit") === "1";
 
   useEffect(() => {
     if (onTracker) return; // the tracker uploads its own game
@@ -32,11 +34,12 @@ export function PendingSync() {
       if (cancelled) return;
       const supabase = createClient();
       const counts = new Map(pending.map((p) => [p.gameId, p.count]));
+      const hrefs = new Map(pending.map((p) => [p.gameId, p.href]));
       for (const { gameId } of pending) {
         const store = new TrackerStore(supabase, gameId, null, 0);
         const unsubscribe = store.subscribe(() => {
           counts.set(gameId, pendingCount(store.getSnapshot().outbox));
-          setItems([...counts].filter(([, n]) => n > 0).map(([id, n]) => ({ gameId: id, count: n })));
+          setItems([...counts].filter(([, n]) => n > 0).map(([id, n]) => ({ gameId: id, count: n, href: hrefs.get(id) })));
         });
         store.start();
         cleanups.push(() => {
@@ -64,8 +67,8 @@ export function PendingSync() {
       <span>
         Uploading {total} saved {total === 1 ? "entry" : "entries"} from this device…
       </span>
-      {items.length === 1 && (
-        <Link href={`/games/${items[0].gameId}/track`} className="font-semibold underline">
+      {items.length === 1 && items[0].href && (
+        <Link href={items[0].href} className="font-semibold underline">
           Open tracker
         </Link>
       )}

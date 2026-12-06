@@ -4,7 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { safeNextPath } from "@/lib/auth";
 
 /**
- * Landing point for invite and password-reset email links.
+ * Landing point for sign-up confirmation and password-reset email links.
  *
  * The Supabase email templates (see docs/SETUP.md) link here with
  * `token_hash` + `type`, which works on any device. A `code` param
@@ -16,7 +16,7 @@ export async function GET(request: NextRequest) {
   const tokenHash = searchParams.get("token_hash");
   const type = searchParams.get("type") as EmailOtpType | null;
   const code = searchParams.get("code");
-  const fallbackNext = type === "invite" || type === "recovery" ? "/account/set-password" : "/admin";
+  const fallbackNext = type === "recovery" || type === "invite" ? "/account/set-password" : "/";
   const next = safeNextPath(searchParams.get("next"), fallbackNext);
 
   const supabase = await createClient();

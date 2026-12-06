@@ -6,7 +6,9 @@ import { createClient } from "@/lib/supabase/client";
 
 /**
  * For a live game: re-renders the page's server data whenever a shot, free
- * throw or the game row changes (Supabase Realtime; anyone can read).
+ * throw or the game row changes. The database sends a small "changed" ping
+ * on a broadcast topic named after the game (see the multi_team migration),
+ * so this works for visitors who aren't signed in.
  */
 export function LiveRefresh({ gameId }: { gameId: string }) {
   const router = useRouter();
@@ -20,10 +22,8 @@ export function LiveRefresh({ gameId }: { gameId: string }) {
       timer = setTimeout(() => router.refresh(), 600);
     };
     const channel = supabase
-      .channel(`public-game-${gameId}`)
-      .on("postgres_changes", { event: "*", schema: "public", table: "shots", filter: `game_id=eq.${gameId}` }, refresh)
-      .on("postgres_changes", { event: "*", schema: "public", table: "free_throws", filter: `game_id=eq.${gameId}` }, refresh)
-      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "games", filter: `id=eq.${gameId}` }, refresh)
+      .channel(`game:${gameId}`, { config: { private: false } })
+      .on("broadcast", { event: "change" }, refresh)
       .subscribe((s) =>
         setState(s === "SUBSCRIBED" ? "live" : s === "CHANNEL_ERROR" || s === "TIMED_OUT" || s === "CLOSED" ? "offline" : "connecting"),
       );

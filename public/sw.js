@@ -1,20 +1,21 @@
-// Service worker: lets pages opened before (most importantly a game's live
-// tracker) load again with no connection. Shot entries themselves are queued in
+// Service worker: lets pages opened before (most importantly a game page in
+// edit mode, the live tracker) load again with no connection. Shot entries themselves are queued in
 // localStorage by the tracker (lib/tracker-store.ts) and upload when online.
 //
 // - /_next/static/*, icons: cache first (file names change on every deploy)
 // - page navigations: network first; the last good copy is the offline fallback
 // - Supabase and other cross-origin requests are not touched
 
-const VERSION = "v1";
+const VERSION = "v2";
 const STATIC_CACHE = `static-${VERSION}`;
 const PAGE_CACHE = `pages-${VERSION}`;
 const OFFLINE_URL = "/offline";
 const MAX_PAGES = 40;
 const MAX_STATIC = 400;
 
-// Staff forms and sign-in flows need the server; never serve them from cache
-const NO_CACHE_PAGES = /^\/(admin|account|auth|login|forgot-password)(\/|$)/;
+// Team management, account and sign-in flows need the server; never serve them
+// from cache. A game page in edit mode (the tracker) IS cached so it reopens offline.
+const NO_CACHE_PAGES = /^\/(account|auth|login|signup|forgot-password|join|teams)(\/|$)|^\/t\/[^/]+\/manage(\/|$)/;
 
 self.addEventListener("install", (event) => {
   event.waitUntil(

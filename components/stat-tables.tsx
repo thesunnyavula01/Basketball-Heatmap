@@ -30,19 +30,19 @@ export function Panel({
   );
 }
 
-function PlayerCell({ p }: { p: Pick<Player, "id" | "first_name" | "last_name" | "jersey_number"> }) {
+function PlayerCell({ p, base }: { p: Pick<Player, "id" | "first_name" | "last_name" | "jersey_number">; base: string }) {
   return (
     <td className="whitespace-nowrap px-3 py-2 text-left">
       <span className="mr-2 inline-block w-6 text-right font-mono text-xs text-zinc-500">{p.jersey_number ?? ""}</span>
-      <Link href={`/players/${p.id}`} className="font-semibold text-[var(--brand)] hover:underline dark:text-inherit">
+      <Link href={`${base}/players/${p.id}`} className="font-semibold text-[var(--brand)] hover:underline dark:text-inherit">
         {playerName(p)}
       </Link>
     </td>
   );
 }
 
-/** Per-player box score for one game, with a team total row. */
-export function BoxScoreTable({ rows, total }: { rows: { player: Player; line: StatLine }[]; total: StatLine }) {
+/** Per-player box score for one game, with a team total row. `base` is the team's "/t/<code>". */
+export function BoxScoreTable({ rows, total, base }: { rows: { player: Player; line: StatLine }[]; total: StatLine; base: string }) {
   return (
     <div className="-mx-4 overflow-x-auto">
       <table className="w-full min-w-[560px] text-sm">
@@ -61,7 +61,7 @@ export function BoxScoreTable({ rows, total }: { rows: { player: Player; line: S
         <tbody className="divide-y divide-zinc-100 font-mono tabular-nums dark:divide-zinc-800">
           {rows.map(({ player, line: l }, i) => (
             <tr key={player.id} className={i % 2 ? "bg-zinc-50 dark:bg-zinc-900/50" : ""}>
-              <PlayerCell p={player} />
+              <PlayerCell p={player} base={base} />
               <td className={td}>{l.fgm}-{l.fga}</td>
               <td className={td}>{pct(l.fgm, l.fga)}</td>
               <td className={td}>{l.fg3m}-{l.fg3a}</td>
@@ -95,7 +95,7 @@ export function BoxScoreTable({ rows, total }: { rows: { player: Player; line: S
 }
 
 /** Season totals and per-game averages per player. */
-export function SeasonStatsTable({ rows }: { rows: { player: Player; line: SeasonLine }[] }) {
+export function SeasonStatsTable({ rows, base }: { rows: { player: Player; line: SeasonLine }[]; base: string }) {
   return (
     <div className="-mx-4 overflow-x-auto">
       <table className="w-full min-w-[640px] text-sm">
@@ -116,7 +116,7 @@ export function SeasonStatsTable({ rows }: { rows: { player: Player; line: Seaso
         <tbody className="divide-y divide-zinc-100 font-mono tabular-nums dark:divide-zinc-800">
           {rows.map(({ player, line: l }, i) => (
             <tr key={player.id} className={i % 2 ? "bg-zinc-50 dark:bg-zinc-900/50" : ""}>
-              <PlayerCell p={player} />
+              <PlayerCell p={player} base={base} />
               <td className={td}>{l.gp}</td>
               <td className={`${td} font-bold`}>{perGame(l.pts, l.gp)}</td>
               <td className={td}>{l.pts}</td>
@@ -142,7 +142,7 @@ export function SeasonStatsTable({ rows }: { rows: { player: Player; line: Seaso
 }
 
 /** Compact schedule/results list; every row links to the game page. */
-export function GameList({ games, empty }: { games: Game[]; empty: string }) {
+export function GameList({ games, empty, base }: { games: Game[]; empty: string; base: string }) {
   if (games.length === 0) return <p className="text-sm text-zinc-500">{empty}</p>;
   return (
     <ul className="-mx-4 -my-2 divide-y divide-zinc-100 dark:divide-zinc-800">
@@ -150,7 +150,7 @@ export function GameList({ games, empty }: { games: Game[]; empty: string }) {
         const result = gameResult(g);
         return (
           <li key={g.id}>
-            <Link href={`/games/${g.id}`} className="flex items-center justify-between gap-3 px-4 py-2.5 hover:bg-zinc-50 dark:hover:bg-zinc-900">
+            <Link href={`${base}/games/${g.id}`} className="flex items-center justify-between gap-3 px-4 py-2.5 hover:bg-zinc-50 dark:hover:bg-zinc-900">
               <span className="min-w-0">
                 <span className="block text-xs text-zinc-500">{formatGameDate(g.game_date)}</span>
                 <span className="block truncate font-semibold">

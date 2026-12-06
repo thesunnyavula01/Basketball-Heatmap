@@ -3,19 +3,18 @@ import { NextResponse, type NextRequest } from "next/server";
 import type { Database } from "@/types/database";
 import { SUPABASE_ANON_KEY, SUPABASE_URL } from "@/lib/env";
 
-/** Paths that require a signed-in user. Role checks happen in the pages. */
+/** Paths that require a signed-in user. Team membership is checked in the pages. */
 function isProtected(pathname: string): boolean {
   return (
-    pathname === "/admin" ||
-    pathname.startsWith("/admin/") ||
     pathname.startsWith("/account/") ||
-    /^\/games\/[^/]+\/track(\/|$)/.test(pathname)
+    pathname === "/teams/new" ||
+    /^\/t\/[^/]+\/manage(\/|$)/.test(pathname)
   );
 }
 
 /**
  * Refreshes the Supabase session cookies on every request and redirects
- * signed-out users away from staff pages.
+ * signed-out users away from pages that need an account.
  */
 export async function updateSession(request: NextRequest) {
   let response = NextResponse.next({ request });

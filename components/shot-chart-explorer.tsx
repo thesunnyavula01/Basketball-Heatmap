@@ -61,7 +61,7 @@ export function ShotChartExplorer({
   games?: Option[];
   defaultView?: View;
   emptyText?: string;
-  /** Title on exported PNGs, e.g. "Demo Team Eagles · 2026-27" */
+  /** Title on exported PNGs, e.g. "Lincoln Eagles · 2026-27" */
   exportTitle?: string;
 }) {
   const [view, setView] = useState<View>(defaultView);

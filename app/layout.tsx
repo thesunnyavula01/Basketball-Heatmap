@@ -1,11 +1,10 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
-import type { CSSProperties } from "react";
+import { Suspense, type CSSProperties } from "react";
 import { PendingSync } from "@/components/pending-sync";
 import { ServiceWorkerRegister } from "@/components/sw-register";
-import { SiteHeader } from "@/components/site-header";
-import { getTeam, textOn } from "@/lib/team";
+import { DEFAULT_BRAND, themeVars } from "@/components/theme";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -19,25 +18,15 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: "Shot Chart",
-  description: "Live basketball shot charts, heatmaps and box scores",
+  description: "Live basketball shot charts, heatmaps and box scores for your team",
   appleWebApp: { capable: true, title: "Shot Chart", statusBarStyle: "default" },
 };
 
-/** Phone browsers tint their toolbar with the team color. */
-export async function generateViewport(): Promise<Viewport> {
-  const team = await getTeam();
-  return { themeColor: team?.primary_color ?? "#0b3d91" };
-}
+export const viewport: Viewport = { themeColor: DEFAULT_BRAND.primary };
 
-export default async function RootLayout({ children }: LayoutProps<"/">) {
-  const team = await getTeam();
-  // Team colors drive the MaxPreps-style theme everywhere via CSS variables.
-  const brand = team?.primary_color ?? "#0b3d91";
-  const theme = {
-    "--brand": brand,
-    "--brand-2": team?.secondary_color ?? "#ffffff",
-    "--brand-text": textOn(brand),
-  } as CSSProperties;
+export default function RootLayout({ children }: LayoutProps<"/">) {
+  // App colors; a team's pages override these with the team's own colors.
+  const theme = themeVars(DEFAULT_BRAND.primary, DEFAULT_BRAND.secondary) as CSSProperties;
 
   return (
     <html
@@ -46,9 +35,10 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">
-        <SiteHeader teamName={team ? `${team.name}${team.mascot ? ` ${team.mascot}` : ""}` : null} logoUrl={team?.logo_url ?? null} />
         {children}
-        <PendingSync />
+        <Suspense fallback={null}>
+          <PendingSync />
+        </Suspense>
         <ServiceWorkerRegister />
       </body>
     </html>

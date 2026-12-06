@@ -3,18 +3,14 @@ import "server-only";
 import { cache } from "react";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import type { Database } from "@/types/database";
-
-export type StaffRole = Database["public"]["Enums"]["staff_role"];
 
 export type CurrentUser = {
   id: string;
   email: string;
-  /** null when signed in but not on the staff list (e.g. access removed) */
-  profile: { display_name: string; role: StaffRole } | null;
+  displayName: string;
 };
 
-/** The signed-in user and their staff profile, once per request. */
+/** The signed-in user, once per request. */
 export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
   const supabase = await createClient();
   // getUser() asks the Auth server, so a deleted or banned user is caught.
@@ -25,30 +21,23 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
 
   const { data: profile } = await supabase
     .from("profiles")
-    .select("display_name, role")
+    .select("display_name")
     .eq("id", user.id)
     .maybeSingle();
 
-  return { id: user.id, email: user.email ?? "", profile };
+  const metaName = typeof user.user_metadata?.display_name === "string" ? user.user_metadata.display_name : "";
+  return { id: user.id, email: user.email ?? "", displayName: profile?.display_name || metaName };
 });
 
-/** For staff-only pages and actions: signed in and on the staff list. */
-export async function requireStaff(nextPath = "/admin") {
+/** For pages and actions that need an account. */
+export async function requireUser(nextPath = "/") {
   const user = await getCurrentUser();
   if (!user) redirect(`/login?next=${encodeURIComponent(nextPath)}`);
-  if (!user.profile) redirect("/login?error=not_staff");
-  return user as CurrentUser & { profile: NonNullable<CurrentUser["profile"]> };
-}
-
-/** For admin-only pages and actions. Scorers are sent to the staff home. */
-export async function requireAdmin(nextPath = "/admin") {
-  const user = await requireStaff(nextPath);
-  if (user.profile.role !== "admin") redirect("/admin?error=admin_only");
   return user;
 }
 
 /** Only allow redirects to paths on this site (no `//evil.com`). */
-export function safeNextPath(next: FormDataEntryValue | string | null | undefined, fallback = "/admin") {
+export function safeNextPath(next: FormDataEntryValue | string | null | undefined, fallback = "/") {
   const value = typeof next === "string" ? next : "";
   return value.startsWith("/") && !value.startsWith("//") && !value.startsWith("/\\")
     ? value

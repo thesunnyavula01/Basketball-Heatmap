@@ -1,12 +1,13 @@
 import "server-only";
 
 import { cache } from "react";
-import { createPublicClient } from "@/lib/supabase/server";
-import { getSeasons, playerName, type Game, type Player, type Season } from "@/lib/team";
+import { createShareClient } from "@/lib/supabase/server";
+import { playerName, type Game, type Player, type Season } from "@/lib/team";
 import type { ChartShot } from "@/components/shot-chart-explorer";
 
-// Read helpers for the public pages. Everything here uses the anonymous
-// client: RLS lets anyone read, so these pages work signed out.
+// Read helpers for a team's shared pages (/t/[code]/…). Everything here
+// reads as a visitor holding the share link: RLS returns only that team's
+// rows, so these pages work signed out. Every helper takes the share code.
 
 /** PostgREST returns at most 1,000 rows per request (supabase/config.jsonc max_rows). */
 const PAGE = 1000;
@@ -23,16 +24,27 @@ async function fetchAll<T>(
   }
 }
 
+export const getSeasons = cache(async (code: string, teamId: string): Promise<Season[]> => {
+  const supabase = await createShareClient(code);
+  const { data, error } = await supabase
+    .from("seasons")
+    .select("*")
+    .eq("team_id", teamId)
+    .order("label", { ascending: false });
+  if (error) throw new Error(error.message);
+  return data ?? [];
+});
+
 /** The season named in ?season=, else the current one. */
-export async function resolveSeason(teamId: string, seasonParam: string | string[] | undefined) {
-  const seasons = await getSeasons(teamId);
+export async function resolveSeason(code: string, teamId: string, seasonParam: string | string[] | undefined) {
+  const seasons = await getSeasons(code, teamId);
   const wanted = typeof seasonParam === "string" ? seasons.find((s) => s.id === seasonParam) : undefined;
   const season: Season | null = wanted ?? seasons.find((s) => s.is_current) ?? seasons[0] ?? null;
   return { seasons, season };
 }
 
-export const getSeasonGames = cache(async (seasonId: string): Promise<Game[]> => {
-  const supabase = await createPublicClient();
+export const getSeasonGames = cache(async (code: string, seasonId: string): Promise<Game[]> => {
+  const supabase = await createShareClient(code);
   const { data, error } = await supabase
     .from("games")
     .select("*")
@@ -44,8 +56,8 @@ export const getSeasonGames = cache(async (seasonId: string): Promise<Game[]> =>
 });
 
 /** Every player on the team, active or not (old box scores still need their names). */
-export const getAllPlayers = cache(async (teamId: string): Promise<Player[]> => {
-  const supabase = await createPublicClient();
+export const getAllPlayers = cache(async (code: string, teamId: string): Promise<Player[]> => {
+  const supabase = await createShareClient(code);
   const { data, error } = await supabase
     .from("players")
     .select("*")
@@ -62,8 +74,8 @@ export type FreeThrowRow = { id: string; player_id: string; game_id: string; mad
 type Scope = { seasonId: string; playerId?: string } | { gameId: string; playerId?: string };
 
 /** Shots for a season or a single game, optionally for one player. */
-export async function getShots(scope: Scope): Promise<ShotRow[]> {
-  const supabase = await createPublicClient();
+export async function getShots(code: string, scope: Scope): Promise<ShotRow[]> {
+  const supabase = await createShareClient(code);
   const rows = await fetchAll((from, to) => {
     let q = supabase.from("shots").select("id, player_id, game_id, x_ft, y_ft, made, is_three, period, games!inner(season_id)");
     q = "gameId" in scope ? q.eq("game_id", scope.gameId) : q.eq("games.season_id", scope.seasonId);
@@ -82,8 +94,8 @@ export async function getShots(scope: Scope): Promise<ShotRow[]> {
   }));
 }
 
-export async function getFreeThrows(scope: Scope): Promise<FreeThrowRow[]> {
-  const supabase = await createPublicClient();
+export async function getFreeThrows(code: string, scope: Scope): Promise<FreeThrowRow[]> {
+  const supabase = await createShareClient(code);
   const rows = await fetchAll((from, to) => {
     let q = supabase.from("free_throws").select("id, player_id, game_id, made, period, games!inner(season_id)");
     q = "gameId" in scope ? q.eq("game_id", scope.gameId) : q.eq("games.season_id", scope.seasonId);

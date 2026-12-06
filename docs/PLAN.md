@@ -1,7 +1,7 @@
 # Basketball Shot Chart / Heatmap: Phased Build Plan
 
 ## Context
-The repo `thesunnyavula01/Basketball-Heatmap` is empty and cloned into `PeaktoPeak/`. The goal is a web app with a MaxPreps-style look for tracking one basketball team's shots:
+The repo `thesunnyavula01/Basketball-Heatmap` started empty and is cloned into `PeaktoPeak/`. The original goal was a web app with a MaxPreps-style look for tracking one basketball team's shots (Phase 9 turned it into a multi-team app):
 - Staff (coaches and stat-keepers) sign in with **email + password** through Supabase.
 - During a game, staff tap a **half court** (like the reference screenshot) to log each shot: where it was taken, which player took it, and make or miss.
 - The app keeps a database of players, games and stats.
@@ -173,3 +173,30 @@ Goal: a scorer can keep logging when the gym Wi-Fi drops, and nothing is lost or
 - Queued entries live in that browser's storage. Clearing site data before they upload deletes them.
 - When two devices edit the same shot offline, the last upload wins.
 
+
+## Phase 9: Multi-team accounts ✅ built (2026-12-05)
+Goal: any team can use the app. People sign up, create teams, invite helpers, and share an unlisted link with fans. The single hard-coded team, the demo data and staff invites are gone.
+
+**As built:**
+- **Accounts.** Open sign-up with email confirmation (`/signup`). A trigger creates each user's profile from the name they entered. `/` is a landing page when signed out and **My teams** when signed in.
+- **Teams and roles.** `team_members(team_id, user_id, role)` with role `owner` or `admin`, one owner per team. `create_team()` makes the team, its first season and the owner row in one step. Direct inserts into `teams` are blocked.
+- **Share link.** Every team has a random `share_code`. Visitor pages live under `/t/[code]` and read through a cookie-free Supabase client that sends the code in an `x-share-code` header. Row-level security lets an anonymous request read only the team whose code it carries. The owner can rotate the code, and the old link then stops working. Share pages are `noindex`.
+- **Join link.** `team_invites` holds one join code per team, which only the owner can read. `/join/[code]` shows the team name to anyone (`team_for_invite()`), and `join_team()` adds the signed-in user as an admin. The owner can turn the link off or replace it.
+- **Permissions:**
+  - Members (owner and admins) read and write seasons, players, games, shots and free throws.
+  - Only the owner updates or deletes the team, rotates either link, removes admins or transfers ownership (`transfer_ownership()`).
+  - Admins can leave a team.
+  - `team_id` is copied onto games, shots and free throws by triggers, so every policy is a simple team check.
+- **One game page.** `/t/[code]/games/[id]` is the same for visitors and members. Members get **Track shots** / **Edit shots**, which open `?edit=1` (the tracker, still offline-capable). In edit mode a shot can be moved: the next court tap sets its new spot, and the database re-scores 2 vs 3.
+- **Visitor live updates.** Triggers send a public Realtime broadcast (`game:<id>`, no data) on any change, and the visitor's page refetches. Members' trackers still use row-level `postgres_changes`.
+- **Management** is under `/t/[code]/manage`: overview with setup steps, roster, games, team and seasons, and sharing and admins.
+- **No service role in the app.** Everything runs as the signed-in user or the anonymous visitor under row-level security. `lib/supabase/admin.ts` and the staff invite page were removed.
+
+**Tested:**
+- Against the live project, a Node script created 3 users and a team, then checked 34 rules and cleaned up after itself:
+  - Visitors with and without the code, and with a wrong or rotated code.
+  - An outsider, the owner and an admin.
+  - The join link turned on and off, and removing an admin.
+  - Moving a shot re-scores it, and visitors get the live ping.
+- In the browser on localhost, two test accounts went through the whole flow: create team, add player and game, log and move shots, view the share link signed out, and join as an admin. Afterwards both accounts and the team were deleted.
+- Typecheck, lint and the production build pass.

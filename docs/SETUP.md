@@ -16,21 +16,23 @@ Open **Project Settings → API / API Keys**:
 | Project URL (`https://xxxx.supabase.co`) | `NEXT_PUBLIC_SUPABASE_URL` |
 | The `xxxx` part of that URL | `SUPABASE_PROJECT_REF` |
 | Publishable / `anon` key | `NEXT_PUBLIC_SUPABASE_ANON_KEY` |
-| Secret / `service_role` key | `SUPABASE_SERVICE_ROLE_KEY` (secret, server-only) |
+| Secret / `service_role` key | `SUPABASE_SERVICE_ROLE_KEY` (optional; secret; the app doesn't use it, only your own scripts) |
 
 Then go to https://supabase.com/dashboard/account/tokens, generate a personal access token, and put it in `SUPABASE_ACCESS_TOKEN`.
 
 ## 3. Configure Auth
 **Authentication → Sign In / Providers**
 - **Email**: enabled.
-- **Allow new users to sign up**: **OFF**. Staff are invited by an admin, and nobody can create an account on their own.
-- "Confirm email" can stay on. Invited users confirm by accepting the invite.
+- **Allow new users to sign up**: **ON**. Anyone can make an account and create a team.
+- **Confirm email**: **ON**. New accounts must click the link in their confirmation email before they can sign in.
 
 **Authentication → URL Configuration**
 - **Site URL**: `http://localhost:3000` for now. Change it to the production URL when you go live (see "Going to production" in the [README](../README.md#going-to-production-one-time)).
 - **Redirect URLs**: add `http://localhost:3000/**` and `http://localhost:8787/**` (the local Workers preview). Once the Worker exists, also add `https://*.<your-subdomain>.workers.dev/**`, and your custom domain if you use one.
 
-**Authentication → Email Templates** (optional): change the *Invite user* and *Reset password* wording to mention the team and app.
+**Authentication → Email Templates**: required. See "Sign-up and email setup" below.
+
+**Realtime → Settings**: leave **Allow public access** on. Visitors' game pages listen on public channels for "something changed" pings, which carry no data.
 
 ## 4. Fill in `.env.local`
 `.env.local` is already in the project root, copied from `.env.example`. Paste in the values from steps 1–2. Leave `NEXT_PUBLIC_SITE_URL=http://localhost:3000`.
@@ -56,9 +58,7 @@ That command should print `.env.local`. If it prints nothing, **stop**. Don't co
    - `NEXT_PUBLIC_SUPABASE_URL`
    - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
    - `NEXT_PUBLIC_SITE_URL`: `https://basketball-heatmap.<subdomain>.workers.dev`
-3. Worker → **Settings → Variables and Secrets** (runtime) → **Add** → type **Secret**:
-   - `SUPABASE_SERVICE_ROLE_KEY`
-4. Do **not** add the Supabase CLI variables (`SUPABASE_PROJECT_REF`, `SUPABASE_DB_PASSWORD`, `SUPABASE_ACCESS_TOKEN`) to Cloudflare.
+3. No runtime secrets are needed. Do **not** add `SUPABASE_SERVICE_ROLE_KEY` or the Supabase CLI variables (`SUPABASE_PROJECT_REF`, `SUPABASE_DB_PASSWORD`, `SUPABASE_ACCESS_TOKEN`) to Cloudflare.
 
 `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` in `.env.example` are optional. You only need them to deploy from your own machine or a CI job without running `npx wrangler login`. With GitHub-connected builds, leave them blank.
 
@@ -72,27 +72,17 @@ That command should print `.env.local`. If it prints nothing, **stop**. Don't co
 
 The Supabase CLI commands need `SUPABASE_ACCESS_TOKEN` and `SUPABASE_DB_PASSWORD` in your shell environment, not just in `.env.local`. Running `npx supabase link --project-ref <ref>` once links the folder to your project.
 
-**Demo data:** Phase 2 loaded a "Demo Team" with 10 players and 2 games. Remove it any time in the Supabase SQL editor with `delete from public.teams where name = 'Demo Team';`.
+## Sign-up and email setup (one time)
 
-## Phase 3: staff login setup (one time)
+There is no first admin to create by hand and no demo data. Sign up in the app, confirm your email, and create your team. Every team is made the same way.
 
-### A. Create the first admin
-Signups are off, so the very first account is made by hand. Every later account comes from the in-app invite page.
-1. Supabase → **Authentication → Users → Add user → Create new user**. Enter your email and a password, and tick **Auto Confirm User**.
-2. Supabase → **SQL Editor**, run (with your email):
-   ```sql
-   insert into public.profiles (id, display_name, role)
-   select id, 'Your Name', 'admin' from auth.users where email = 'you@example.com';
-   ```
-3. Sign in at `/login`. You land on `/admin`. **Staff accounts** is where you invite everyone else.
-
-### B. Email templates (required for invites and password resets)
+### Email templates (required for sign-up and password resets)
 Supabase's default email links don't work with server-side sign-in. In **Authentication → Emails → Templates**, replace the link in two templates:
 
-**Invite user**:
+**Confirm signup**:
 ```html
-<h2>You're invited to the Shot Chart staff</h2>
-<p><a href="{{ .RedirectTo }}&token_hash={{ .TokenHash }}&type=invite">Accept the invite and choose a password</a></p>
+<h2>Confirm your Shot Chart account</h2>
+<p><a href="{{ .RedirectTo }}&token_hash={{ .TokenHash }}&type=email">Confirm your email</a></p>
 ```
 
 **Reset password**:
@@ -101,16 +91,18 @@ Supabase's default email links don't work with server-side sign-in. In **Authent
 <p><a href="{{ .RedirectTo }}&token_hash={{ .TokenHash }}&type=recovery">Choose a new password</a></p>
 ```
 
-`{{ .RedirectTo }}` is the app's own `/auth/confirm?next=/account/set-password` address, built from `NEXT_PUBLIC_SITE_URL`. **It only works if that address is on Supabase's Redirect URLs list**: `http://localhost:3000/**` locally, and `https://basketball-heatmap.<subdomain>.workers.dev/**` in production. If it isn't on the list, Supabase falls back to the Site URL and the link breaks.
+The *Invite user* template isn't used: admins join through the team's join link instead.
 
-**Email sending limits:** Supabase's built-in email sender only allows a few emails per hour and is meant for testing. Before inviting a whole staff, set up custom SMTP (any provider, e.g. Resend or your school's mail) under **Authentication → Emails → SMTP Settings**.
+`{{ .RedirectTo }}` is the app's own `/auth/confirm?next=…` address, built from `NEXT_PUBLIC_SITE_URL` (so that value needs `https://` in production). **It only works if that address is on Supabase's Redirect URLs list**: `http://localhost:3000/**` locally, and `https://basketball-heatmap.<subdomain>.workers.dev/**` in production. If it isn't on the list, Supabase falls back to the Site URL and the link breaks.
+
+**Email sending limits:** Supabase's built-in email sender only allows a few emails per hour and is meant for testing. Before real teams start signing up, set up custom SMTP (any provider, e.g. Resend or your school's mail) under **Authentication → Emails → SMTP Settings**.
 
 ## 6. Tools on your machine
 - **Node.js 20 LTS or newer**: run `node -v` to check.
 - **Supabase CLI** and **Wrangler** run through `npx` once Phase 2 installs them, so nothing extra needs installing now.
 
 ## Phase 1 is done when
-- [ ] Supabase project exists and public sign-ups are off
-- [ ] `.env.local` has the 7 Supabase/site values filled in (the 2 Cloudflare ones are optional)
+- [ ] Supabase project exists, sign-ups are on and email confirmation is on
+- [ ] `.env.local` has the Supabase URL, anon key, site URL and CLI values filled in (the service role key and the 2 Cloudflare ones are optional)
 - [ ] `git check-ignore .env.local` prints `.env.local`
 - [ ] Cloudflare account exists and you know your `workers.dev` subdomain

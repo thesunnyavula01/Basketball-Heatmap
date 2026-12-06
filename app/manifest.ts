@@ -1,27 +1,22 @@
 import type { MetadataRoute } from "next";
-import { getTeam } from "@/lib/team";
+import { DEFAULT_BRAND } from "@/components/theme";
 
-/** Lets staff install the app on a tablet's home screen; the tracker then works offline. */
-export default async function manifest(): Promise<MetadataRoute.Manifest> {
-  const team = await getTeam();
-  const name = team ? `${team.name}${team.mascot ? ` ${team.mascot}` : ""} Shot Chart` : "Shot Chart";
+/** Lets coaches install the app on a tablet's home screen; the tracker then works offline. */
+export default function manifest(): MetadataRoute.Manifest {
   return {
-    name,
-    short_name: team?.name ?? "Shot Chart",
-    description: "Live basketball shot charts, heatmaps and box scores",
+    name: "Shot Chart",
+    short_name: "Shot Chart",
+    description: "Live basketball shot charts, heatmaps and box scores for your team",
     start_url: "/",
     scope: "/",
     display: "standalone",
     background_color: "#0a0a0a",
-    theme_color: team?.primary_color ?? "#0b3d91",
+    theme_color: DEFAULT_BRAND.primary,
     icons: [
       { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
       { src: "/icons/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
       { src: "/icons/icon-maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
     ],
-    shortcuts: [
-      { name: "Track a game", url: "/admin/games", description: "Pick a game and log shots" },
-      { name: "Shot charts", url: "/season" },
-    ],
+    shortcuts: [{ name: "My teams", url: "/", description: "Pick a team and a game to track" }],
   };
 }

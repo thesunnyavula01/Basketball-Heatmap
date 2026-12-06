@@ -28,7 +28,7 @@ export type Shot = {
 export type FreeThrow = { id: string; player_id: string; made: boolean; period: number; created_at: string };
 export type GameState = { opp_score: number; team_score: number | null; status: Status };
 export type Base = { shots: Shot[]; fts: FreeThrow[]; game: GameState };
-export type ShotPatch = Partial<Pick<Shot, "made" | "player_id" | "period">>;
+export type ShotPatch = Partial<Pick<Shot, "made" | "player_id" | "period" | "x_ft" | "y_ft" | "is_three">>;
 
 export type Op =
   | { qid: string; kind: "insert-shot"; row: Shot }
@@ -47,6 +47,10 @@ type Persisted = {
   outbox: Op[];
   /** qid of the op being sent right now (never merged into while in flight) */
   inflight: string | null;
+  /** The game's team (sent with inserts; the database also derives it) */
+  teamId?: string;
+  /** Where this game's tracker lives, for the "Open tracker" link */
+  href?: string;
 };
 
 export type Snapshot = {
@@ -175,14 +179,15 @@ function read(key: string): Persisted {
 }
 
 /** Games on this device that still have queued entries (for the site-wide upload banner). */
-export function gamesWithPendingEntries(): { gameId: string; count: number }[] {
-  const out: { gameId: string; count: number }[] = [];
+export function gamesWithPendingEntries(): { gameId: string; count: number; href?: string }[] {
+  const out: { gameId: string; count: number; href?: string }[] = [];
   try {
     for (let i = 0; i < window.localStorage.length; i++) {
       const key = window.localStorage.key(i);
       if (!key?.startsWith(KEY_PREFIX)) continue;
-      const count = pendingCount(read(key).outbox);
-      if (count) out.push({ gameId: key.slice(KEY_PREFIX.length), count });
+      const p = read(key);
+      const count = pendingCount(p.outbox);
+      if (count) out.push({ gameId: key.slice(KEY_PREFIX.length), count, href: p.href });
     }
   } catch {
     // storage blocked: nothing to report
@@ -200,6 +205,7 @@ export class TrackerStore {
   private rerun = false;
   private wantRefresh = false;
   private started = false;
+  private teamId: string | undefined;
 
   constructor(
     private supabase: SupabaseClient<Database>,
@@ -209,13 +215,16 @@ export class TrackerStore {
     /** Server time the page was rendered (ms); a newer device copy wins, e.g. after an offline reload */
     renderedAt: number,
     private onReject: (message: string, op: Op) => void = () => {},
+    /** Team and tracker URL, remembered on the device with the outbox */
+    meta?: { teamId: string; href: string },
   ) {
     this.key = storageKey(gameId);
     const p = read(this.key);
+    this.teamId = meta?.teamId ?? p.teamId;
     const base = p.base && p.savedAt > renderedAt ? p.base : (initial ?? p.base ?? emptyBase());
     if (initial && typeof window !== "undefined") {
       // Remember the freshest base so an offline reload starts from it
-      this.write({ ...p, base, savedAt: Math.max(p.savedAt, renderedAt) });
+      this.write({ ...p, base, savedAt: Math.max(p.savedAt, renderedAt), teamId: this.teamId, href: meta?.href ?? p.href });
     }
     this.snapshot = {
       base,
@@ -410,7 +419,8 @@ export class TrackerStore {
         const { error, status } = await db
           .from("shots")
           .upsert(
-            { id, player_id, x_ft, y_ft, made, period, created_at, game_id: this.gameId },
+            // team_id is also set by the database from the game; older queued entries may lack it
+            { id, player_id, x_ft, y_ft, made, period, created_at, game_id: this.gameId, team_id: this.teamId as string },
             { onConflict: "id", ignoreDuplicates: true },
           );
         return classify(error, status);
@@ -418,11 +428,14 @@ export class TrackerStore {
       if (op.kind === "insert-ft") {
         const { error, status } = await db
           .from("free_throws")
-          .upsert({ ...op.row, game_id: this.gameId }, { onConflict: "id", ignoreDuplicates: true });
+          .upsert({ ...op.row, game_id: this.gameId, team_id: this.teamId as string }, { onConflict: "id", ignoreDuplicates: true });
         return classify(error, status);
       }
       if (op.kind === "update-shot") {
-        const { error, status } = await db.from("shots").update(op.patch).eq("id", op.id);
+        // is_three in a patch is only for the screen; the database recomputes it from x/y
+        const { is_three: _ignored, ...patch } = op.patch;
+        void _ignored;
+        const { error, status } = await db.from("shots").update(patch).eq("id", op.id);
         return classify(error, status);
       }
       if (op.kind === "delete") {
