@@ -14,8 +14,9 @@ export default async function AdminHome({ searchParams }: PageProps<"/admin">) {
   const welcome = params.welcome === "1";
 
   const cards = [
-    { href: "/admin/roster", title: "Roster", body: "Add players, jersey numbers and positions.", soon: true },
-    { href: "/admin/games", title: "Games", body: "Schedule games and open live shot tracking.", soon: true },
+    { href: "/admin/roster", title: "Roster", body: "Add players, jersey numbers and positions.", soon: false },
+    { href: "/admin/games", title: "Games", body: "Schedule games, go live and enter final scores.", soon: false },
+    { href: "/admin/team", title: "Team", body: "Name, colors, logo, three-point line and seasons.", soon: false },
     ...(user.profile.role === "admin"
       ? [{ href: "/admin/users", title: "Staff accounts", body: "Invite coaches and stat-keepers.", soon: false }]
       : []),
@@ -43,7 +44,7 @@ export default async function AdminHome({ searchParams }: PageProps<"/admin">) {
         </p>
       )}
 
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-2">
         {cards.map((c) => (
           <Link
             key={c.href}
@@ -52,7 +53,7 @@ export default async function AdminHome({ searchParams }: PageProps<"/admin">) {
           >
             <div className="flex items-center justify-between font-semibold">
               {c.title}
-              {c.soon && <span className="text-xs font-normal text-zinc-400">Phase 4</span>}
+              {c.soon && <span className="text-xs font-normal text-zinc-400">Coming soon</span>}
             </div>
             <p className="mt-1 text-sm text-zinc-500">{c.body}</p>
           </Link>

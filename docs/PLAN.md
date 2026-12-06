@@ -100,7 +100,9 @@ Cloudflare handles two kinds of variables differently. `NEXT_PUBLIC_*` values ar
 
 **Check:** sign in and out works. A scorer can't open `/admin/users`. A signed-out visitor to `/admin/roster` is redirected to `/login`.
 
-## Phase 4: Roster and games
+## Phase 4: Roster and games ✅ done (2026-12-05)
+**As built:** the app tracks one team, the first one created (`lib/team.ts` → `getTeam()`). Team colors become the CSS variables `--brand`, `--brand-2` and `--brand-text` in the root layout, so the whole site follows them. `/admin/team` edits the team and manages seasons (only one can be current, and only empty seasons can be deleted). Changing the three-point line re-scores existing shots. `/admin/roster` warns about duplicate jersey numbers, and players with logged stats can be deactivated but not deleted. `/admin/games` filters by season and has Go live / Mark final shortcuts. Deleting a game asks for confirmation and states how many logged shots it removes. The public `/players` page is live. Writes go through the user's own Supabase session, so RLS enforces staff-only access.
+
 - `/admin/roster`: add, edit and deactivate players (number, name, position, class, height).
 - `/admin/games`: create a game (opponent, date, home or away), set its status, and enter final scores.
 - Team settings: name, colors and logo. These colors drive the MaxPreps-style theme.

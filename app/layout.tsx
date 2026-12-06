@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
+import type { CSSProperties } from "react";
 import { SiteHeader } from "@/components/site-header";
+import { getTeam, textOn } from "@/lib/team";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -18,14 +20,24 @@ export const metadata: Metadata = {
   description: "Live basketball shot charts, heatmaps and box scores",
 };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default async function RootLayout({ children }: LayoutProps<"/">) {
+  const team = await getTeam();
+  // Team colors drive the MaxPreps-style theme everywhere via CSS variables.
+  const brand = team?.primary_color ?? "#0b3d91";
+  const theme = {
+    "--brand": brand,
+    "--brand-2": team?.secondary_color ?? "#ffffff",
+    "--brand-text": textOn(brand),
+  } as CSSProperties;
+
   return (
     <html
       lang="en"
+      style={theme}
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">
-        <SiteHeader />
+        <SiteHeader teamName={team ? `${team.name}${team.mascot ? ` ${team.mascot}` : ""}` : null} logoUrl={team?.logo_url ?? null} />
         {children}
       </body>
     </html>

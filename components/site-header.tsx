@@ -3,13 +3,24 @@ import { Suspense } from "react";
 import { signOut } from "@/app/auth/actions";
 import { getCurrentUser } from "@/lib/auth";
 
-export function SiteHeader() {
+export function SiteHeader({ teamName, logoUrl }: { teamName: string | null; logoUrl: string | null }) {
   return (
-    <header className="bg-[var(--brand)] text-white">
-      <div className="mx-auto flex h-14 w-full max-w-5xl items-center justify-between px-4">
-        <Link href="/" className="text-lg font-extrabold tracking-tight">
-          Shot Chart
-        </Link>
+    <header className="border-b-4 border-[var(--brand-2)] bg-[var(--brand)] text-[var(--brand-text)]">
+      <div className="mx-auto flex h-14 w-full max-w-5xl items-center justify-between gap-4 px-4">
+        <div className="flex min-w-0 items-center gap-5">
+          <Link href="/" className="flex min-w-0 items-center gap-2 text-lg font-extrabold tracking-tight">
+            {logoUrl && (
+              // eslint-disable-next-line @next/next/no-img-element -- arbitrary external logo URL
+              <img src={logoUrl} alt="" className="h-8 w-8 shrink-0 rounded bg-white/90 object-contain p-0.5" />
+            )}
+            <span className="truncate">{teamName ?? "Shot Chart"}</span>
+          </Link>
+          <nav className="hidden items-center gap-1 text-sm sm:flex">
+            <Link href="/players" className="rounded-md px-3 py-1.5 font-medium hover:bg-white/15">
+              Roster
+            </Link>
+          </nav>
+        </div>
         <Suspense fallback={<span className="text-sm opacity-70">…</span>}>
           <AccountMenu />
         </Suspense>
