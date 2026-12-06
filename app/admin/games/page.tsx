@@ -121,9 +121,9 @@ export default async function GamesPage({ searchParams }: PageProps<"/admin/game
                             </button>
                           </form>
                         )}
-                        <span className="text-xs text-zinc-400" title="Live shot entry arrives in Phase 5">
-                          Track shots (Phase 5)
-                        </span>
+                        <Link href={`/games/${g.id}/track`} className="text-xs font-semibold text-[var(--brand)] hover:underline">
+                          Track shots
+                        </Link>
                         <Link href={`/admin/games/${g.id}`} className="text-xs font-medium text-[var(--brand)] hover:underline">
                           Edit
                         </Link>

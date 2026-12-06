@@ -109,7 +109,9 @@ Cloudflare handles two kinds of variables differently. `NEXT_PUBLIC_*` values ar
 
 **Check:** create 10 players and 1 game, then see them on the public `/players` page.
 
-## Phase 5: Court and live shot entry (main feature)
+## Phase 5: Court and live shot entry ✅ built (2026-12-05)
+**As built:** `components/court.tsx` draws the court for the team's rule. HS has a 12' lane and no restricted arc; NBA has a 16' lane, a restricted arc and 22' corners. `lib/stats.ts` holds the box-score math. The tracker at `/games/[id]/track` writes straight from the browser with the scorer's session, so RLS enforces staff-only access. New shots appear instantly and roll back with an error if the save fails. Supabase Realtime keeps every open device in sync for shots, free throws and the `games` row (migration `20261206000000_realtime_games.sql`). `games.team_score` follows the logged points automatically. The opponent's score is entered with ±1/2/3 buttons. Logging the first shot sets a scheduled game to live. Undo removes the last entry made on this device. The app's 3-point check matched the database at 1,518 sampled points. **Not yet supported:** saving shots while offline. A failed save is rolled back and shown, not queued.
+
 - `components/Court.tsx`: an SVG half court drawn in feet (`viewBox="0 0 50 47"`) with the lane, free-throw circle, restricted arc, 3-point arc with straight corner lines, rim and backboard. It uses a dark theme like the reference image.
 - `/games/[id]/track` is built for a tablet in landscape:
   1. Tap the court: a marker appears, and the click position is converted to feet.

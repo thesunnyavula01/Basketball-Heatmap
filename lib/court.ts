@@ -1,6 +1,6 @@
 // Half-court geometry, in feet. Origin is the baseline's left corner:
 // x runs 0 → 50 across the baseline, y runs 0 → 47 from baseline to half court.
-// Mirrors public.is_three_pointer() in supabase/migrations/0001_init.sql.
+// Mirrors public.is_three_pointer() in supabase/migrations/20261205000000_init.sql.
 
 export const COURT_WIDTH = 50;
 export const COURT_LENGTH = 47; // half court
@@ -35,4 +35,20 @@ export function isThreePointer(x: number, y: number, rule: ThreePointRule = "hs"
 
 export function shotDistanceFt(x: number, y: number): number {
   return Math.hypot(x - RIM.x, y - RIM.y);
+}
+
+/** Lane (key) width in feet: 16' in the NBA, 12' in high school and college. */
+export function laneWidth(rule: ThreePointRule): number {
+  return rule === "nba" ? 16 : 12;
+}
+
+export const FREE_THROW_LINE_Y = 19; // 15' from the backboard, which is 4' from the baseline
+export const BACKBOARD_Y = 4;
+
+/** Clamp a point onto the half court. */
+export function clampToCourt(x: number, y: number) {
+  return {
+    x: Math.min(Math.max(x, 0), COURT_WIDTH),
+    y: Math.min(Math.max(y, 0), COURT_LENGTH),
+  };
 }
