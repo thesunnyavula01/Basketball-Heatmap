@@ -21,8 +21,11 @@ next-env.d.ts
 supabase/.temp/
 supabase/.branches/
 
-# Vercel
-.vercel
+# Cloudflare Workers / OpenNext
+.open-next/
+.wrangler/
+.dev.vars
+.dev.vars.*
 
 # logs & OS junk
 npm-debug.log*

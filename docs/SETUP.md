@@ -27,8 +27,8 @@ Then go to https://supabase.com/dashboard/account/tokens, generate a personal ac
 - "Confirm email" can stay on. Invited users confirm by accepting the invite.
 
 **Authentication → URL Configuration**
-- **Site URL**: `http://localhost:3000` for now. Change it to the Vercel production URL in Phase 7.
-- **Redirect URLs**: add `http://localhost:3000/**`, and once Vercel exists, also `https://*.vercel.app/**`.
+- **Site URL**: `http://localhost:3000` for now. Change it to the Cloudflare production URL in Phase 7.
+- **Redirect URLs**: add `http://localhost:3000/**` and `http://localhost:8787/**` (the local Workers preview). Once the Worker exists, also add `https://*.<your-subdomain>.workers.dev/**`, and your custom domain if you use one.
 
 **Authentication → Email Templates** (optional): change the *Invite user* and *Reset password* wording to mention the team and app.
 
@@ -41,21 +41,33 @@ git check-ignore .env.local
 ```
 That command should print `.env.local`. If it prints nothing, **stop**. Don't commit until `.env.local` is ignored.
 
-## 5. Create the Vercel project (can wait until the first deploy)
-1. https://vercel.com/new → import `thesunnyavula01/Basketball-Heatmap`.
-2. **Settings → Environment Variables**: add these four for **Production** and **Preview**:
+`.env.local` holds the values for local development. Cloudflare never reads it: production values are entered in the Cloudflare dashboard (step 5).
+
+## 5. Set up Cloudflare
+**Now (Phase 1):**
+1. Create a free account at https://dash.cloudflare.com/sign-up if you don't have one.
+2. Open **Workers & Pages** once. Cloudflare asks you to pick your `workers.dev` subdomain (for example `sunny.workers.dev`). Write it down: your app will live at `https://basketball-heatmap.<subdomain>.workers.dev` unless you add a custom domain.
+
+**Later (end of Phase 2, once there is an app to build):**
+1. **Workers & Pages → Create → Import a repository** → connect GitHub → choose `thesunnyavula01/Basketball-Heatmap`.
+   - Build command: `npx opennextjs-cloudflare build`
+   - Deploy command: `npx opennextjs-cloudflare deploy`
+2. Worker → **Settings → Build → Variables and secrets**. These are written into the app when it's built, so they **must** go here:
    - `NEXT_PUBLIC_SUPABASE_URL`
    - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
+   - `NEXT_PUBLIC_SITE_URL`: `https://basketball-heatmap.<subdomain>.workers.dev`
+3. Worker → **Settings → Variables and Secrets** (runtime) → **Add** → type **Secret**:
    - `SUPABASE_SERVICE_ROLE_KEY`
-   - `NEXT_PUBLIC_SITE_URL`: your `https://<app>.vercel.app` URL
-3. Do **not** add the three CLI-only variables (`SUPABASE_PROJECT_REF`, `SUPABASE_DB_PASSWORD`, `SUPABASE_ACCESS_TOKEN`).
+4. Do **not** add the Supabase CLI variables (`SUPABASE_PROJECT_REF`, `SUPABASE_DB_PASSWORD`, `SUPABASE_ACCESS_TOKEN`) to Cloudflare.
+
+`CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` in `.env.example` are optional. You only need them to deploy from your own machine or a CI job without running `npx wrangler login`. With GitHub-connected builds, leave them blank.
 
 ## 6. Tools on your machine
 - **Node.js 20 LTS or newer**: run `node -v` to check.
-- **Supabase CLI** runs through `npx supabase ...` in Phase 2, so nothing extra needs installing.
+- **Supabase CLI** and **Wrangler** run through `npx` once Phase 2 installs them, so nothing extra needs installing now.
 
 ## Phase 1 is done when
 - [ ] Supabase project exists and public sign-ups are off
-- [ ] `.env.local` has all 7 values filled in
+- [ ] `.env.local` has the 7 Supabase/site values filled in (the 2 Cloudflare ones are optional)
 - [ ] `git check-ignore .env.local` prints `.env.local`
-- [ ] (Optional now) Vercel project imported with the 4 runtime variables
+- [ ] Cloudflare account exists and you know your `workers.dev` subdomain

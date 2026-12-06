@@ -7,7 +7,7 @@ The repo `thesunnyavula01/Basketball-Heatmap` is empty and cloned into `PeaktoPe
 - The app keeps a database of players, games and stats.
 - **Anyone with the link can view** team, player and game shot charts and heatmaps without signing in. Only staff can make changes.
 
-**Stack:** Next.js (App Router, TypeScript, Tailwind) + Supabase (Auth + Postgres + row-level security) + Vercel hosting.
+**Stack:** Next.js (App Router, TypeScript, Tailwind) + Supabase (Auth + Postgres + row-level security) + **Cloudflare Workers** hosting, using the OpenNext adapter (`@opennextjs/cloudflare`) and Workers Builds connected to GitHub.
 
 ---
 
@@ -41,31 +41,35 @@ Goal: before any app code exists, every service is set up and every secret is li
 
 **Accounts and services to create**
 1. **Supabase project.** Choose a region close to your users and save the database password.
-2. **Vercel project** linked to the GitHub repo. This deploys a preview for each pull request and production on `main`.
-3. Optional: the **Supabase CLI**, for migrations and type generation.
+2. **Cloudflare account** (free plan is enough). The Worker itself is created and connected to GitHub at the end of Phase 2, once there is an app to build. From then on, Workers Builds deploys production from `main` and makes a preview URL for other branches.
+3. Optional: the **Supabase CLI**, for migrations and type generation. **Wrangler** (the Cloudflare CLI) is installed as a project dependency in Phase 2.
 
 **Supabase dashboard settings**
 - Auth → Providers → Email: enabled. **Turn off "Allow new users to sign up"**, so only invited staff can get accounts.
-- Auth → URL Configuration: Site URL is `http://localhost:3000` for now, plus redirect URLs for localhost and the Vercel domains.
+- Auth → URL Configuration: Site URL is `http://localhost:3000` for now, plus redirect URLs for localhost and the `*.workers.dev` domain (or your custom domain).
 - Auth → Email templates: change the invite and password-reset emails to say what the app is.
 
 **Environment variables**
 
-| var | where it is used | secret? | source |
-|---|---|---|---|
-| `NEXT_PUBLIC_SUPABASE_URL` | browser + server | no | Project Settings → API |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` (publishable key) | browser + server | no; row-level security protects the data | Project Settings → API |
-| `SUPABASE_SERVICE_ROLE_KEY` (secret key) | **server only** (inviting users, seed script) | **yes** | Project Settings → API |
-| `NEXT_PUBLIC_SITE_URL` | auth email redirect links | no | `http://localhost:3000` locally, Vercel URL in production |
-| `SUPABASE_PROJECT_REF` | CLI `link` and `gen types` | no | project URL subdomain |
-| `SUPABASE_DB_PASSWORD` | CLI `db push` only | **yes** | saved when the project was created |
-| `SUPABASE_ACCESS_TOKEN` | CLI only, on your machine or in CI | **yes** | supabase.com/dashboard/account/tokens |
+Cloudflare handles two kinds of variables differently. `NEXT_PUBLIC_*` values are written into the JavaScript **when the app is built**, so they must be set as **build** variables. Server-only secrets are read **while the app runs**, so they are set as encrypted **runtime** secrets on the Worker.
+
+| var | where it is used | secret? | Cloudflare location | source |
+|---|---|---|---|---|
+| `NEXT_PUBLIC_SUPABASE_URL` | browser + server | no | **Build** variable | Project Settings → API |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` (publishable key) | browser + server | no; row-level security protects the data | **Build** variable | Project Settings → API |
+| `NEXT_PUBLIC_SITE_URL` | auth email redirect links | no | **Build** variable | `http://localhost:3000` locally, `https://<worker>.<subdomain>.workers.dev` or custom domain in production |
+| `SUPABASE_SERVICE_ROLE_KEY` (secret key) | **server only** (inviting users, seed script) | **yes** | **Runtime secret** | Project Settings → API |
+| `SUPABASE_PROJECT_REF` | Supabase CLI `link` and `gen types` | no | not on Cloudflare | project URL subdomain |
+| `SUPABASE_DB_PASSWORD` | Supabase CLI `db push` only | **yes** | not on Cloudflare | saved when the project was created |
+| `SUPABASE_ACCESS_TOKEN` | Supabase CLI only | **yes** | not on Cloudflare | supabase.com/dashboard/account/tokens |
+| `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` | *optional*: only for deploying from your machine or CI without `wrangler login` | token is **yes** | not on Cloudflare | Cloudflare dashboard → account home / My Profile → API Tokens |
 
 **Files**
 - `.env.example`: every variable name with no values. This file is committed.
-- `.env.local`: the real values. It is git-ignored and never committed.
-- `.gitignore`: covers `.env*` except `.env.example`, plus `node_modules` and `.next`.
-- Vercel → Settings → Environment Variables: copy over the first four variables for Production and Preview. The CLI-only variables stay off Vercel.
+- `.env.local`: the real values, used by `next dev`. It is git-ignored and never committed.
+- `.dev.vars`: added in Phase 2 for `wrangler`/OpenNext local preview. It only says to load `.env.local` (`NEXTJS_ENV=development`), so `.env.local` stays the one place for real values. It is git-ignored.
+- `.gitignore`: covers `.env*` except `.env.example`, `.dev.vars`, plus `node_modules`, `.next`, `.open-next` and `.wrangler`.
+- Cloudflare dashboard → your Worker → Settings: the three `NEXT_PUBLIC_*` values go under **Build → Variables and secrets**, and `SUPABASE_SERVICE_ROLE_KEY` goes under **Variables and Secrets** as type *Secret*. The CLI-only variables stay off Cloudflare.
 
 **Check:** `.env.local` exists with every variable filled in, and `git status` does not show it.
 
@@ -78,8 +82,10 @@ Goal: before any app code exists, every service is set up and every secret is li
 - A SQL view `player_game_stats` that adds up FGM/FGA, 3PM/3PA, FTM/FTA and points per player per game.
 - `supabase/seed.sql`: one team, 10 players and 2 games with sample shots.
 - `npx supabase gen types typescript` writes `types/database.ts`.
+- **Cloudflare adapter:** add `@opennextjs/cloudflare` and `wrangler`. Add `wrangler.jsonc` (Worker name, `main: .open-next/worker.js`, `compatibility_flags: ["nodejs_compat"]`, a recent `compatibility_date`, and static assets from `.open-next/assets`), plus `open-next.config.ts`. Add `.dev.vars` and these package scripts: `preview` (build + run locally in the Workers runtime) and `deploy`.
+- **Connect the Worker to GitHub:** Cloudflare dashboard → Workers & Pages → Create → Import a repository → `Basketball-Heatmap`. Build command `npx opennextjs-cloudflare build`, deploy command `npx opennextjs-cloudflare deploy`. Then add the build variables and the runtime secret listed in Phase 1.
 
-**Check:** `supabase db push` succeeds, the tables appear in the dashboard, and a signed-out request can read data but cannot insert it.
+**Check:** `supabase db push` succeeds, the tables appear in the dashboard, and a signed-out request can read data but cannot insert it. `npm run preview` serves the app in the local Workers runtime, and the first Cloudflare build on `main` succeeds.
 
 ## Phase 3: Login
 - `/login` page with email + password, using `signInWithPassword`, plus a "Forgot password" flow.
@@ -120,7 +126,8 @@ Goal: before any app code exists, every service is set up and every secret is li
 
 ## Phase 7: Polish and deployment
 - Responsive layout for phones and tablets, loading and empty states, error messages.
-- Production deploy on Vercel. Set Supabase Site URL and redirect URLs to the production domain.
+- Production on Cloudflare: optionally attach a custom domain to the Worker (Settings → Domains & Routes). Set `NEXT_PUBLIC_SITE_URL` (build variable) and Supabase's Site URL and redirect URLs to the production domain, then redeploy.
+- Keep server code on APIs the Workers runtime supports (`nodejs_compat` covers what `@supabase/ssr` needs). Avoid Node-only libraries such as `sharp` and native modules. PNG export (below) is done in the browser for this reason.
 - Share/export a shot chart as a PNG.
 - Short README covering setup steps, environment variables and how to invite staff.
 
