@@ -1,6 +1,6 @@
 import { ConfirmButton } from "@/components/confirm-button";
 import { CopyField } from "@/components/copy-field";
-import { SITE_URL } from "@/lib/env";
+import { getSiteUrl } from "@/lib/site-url";
 import { createClient } from "@/lib/supabase/server";
 import { requireMember, teamDisplayName } from "@/lib/team";
 import { leaveTeam, removeMember, rotateShareLink, setJoinLink, transferOwnership } from "./actions";
@@ -32,8 +32,9 @@ export default async function MembersPage({ params, searchParams }: PageProps<"/
     supabase.rpc("team_member_list", { p_team: team.id }),
     isOwner ? supabase.from("team_invites").select("code").eq("team_id", team.id).maybeSingle() : Promise.resolve({ data: null }),
   ]);
-  const shareUrl = `${SITE_URL}/t/${code}`;
-  const joinUrl = invite?.code ? `${SITE_URL}/join/${invite.code}` : null;
+  const siteUrl = await getSiteUrl();
+  const shareUrl = `${siteUrl}/t/${code}`;
+  const joinUrl = invite?.code ? `${siteUrl}/join/${invite.code}` : null;
   const name = teamDisplayName(team);
 
   return (

@@ -3,7 +3,7 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { safeNextPath } from "@/lib/auth";
-import { SITE_URL } from "@/lib/env";
+import { getSiteUrl } from "@/lib/site-url";
 import type { FormState } from "@/components/form";
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -34,12 +34,13 @@ export async function signUp(_prev: FormState, formData: FormData): Promise<Form
   if (!EMAIL.test(email)) return { email, error: "Enter a valid email." };
   if (password.length < 8) return { email, error: "Use a password of at least 8 characters." };
 
+  const siteUrl = await getSiteUrl();
   const supabase = await createClient();
   const { data, error } = await supabase.auth.signUp({
     email,
     password,
     options: {
-      emailRedirectTo: `${SITE_URL}/auth/confirm?next=${encodeURIComponent(next)}`,
+      emailRedirectTo: `${siteUrl}/auth/confirm?next=${encodeURIComponent(next)}`,
       data: { display_name: displayName },
     },
   });
@@ -72,9 +73,10 @@ export async function sendPasswordReset(_prev: FormState, formData: FormData): P
   const email = String(formData.get("email") ?? "").trim();
   if (!email) return { error: "Enter your email." };
 
+  const siteUrl = await getSiteUrl();
   const supabase = await createClient();
   await supabase.auth.resetPasswordForEmail(email, {
-    redirectTo: `${SITE_URL}/auth/confirm?next=/account/set-password`,
+    redirectTo: `${siteUrl}/auth/confirm?next=/account/set-password`,
   });
   // Same message whether or not the account exists
   return { message: "If that email has an account, a reset link is on its way." };

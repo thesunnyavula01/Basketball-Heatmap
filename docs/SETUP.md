@@ -93,7 +93,7 @@ Supabase's default email links don't work with server-side sign-in. In **Authent
 
 The *Invite user* template isn't used: admins join through the team's join link instead.
 
-`{{ .RedirectTo }}` is the app's own `/auth/confirm?next=…` address, built from `NEXT_PUBLIC_SITE_URL` (so that value needs `https://` in production). **It only works if that address is on Supabase's Redirect URLs list**: `http://localhost:3000/**` locally, and `https://basketball-heatmap.<subdomain>.workers.dev/**` in production. If it isn't on the list, Supabase falls back to the Site URL and the link breaks.
+`{{ .RedirectTo }}` is the app's own `/auth/confirm?next=…` address. It is built from the address the request came in on (see `lib/site-url.ts`), so it is the Worker URL in production and `http://localhost:3000` locally. A non-local `NEXT_PUBLIC_SITE_URL` overrides this, and must include `https://`. **It only works if that address is on Supabase's Redirect URLs list**: `http://localhost:3000/**` locally, and `https://basketball-heatmap.<subdomain>.workers.dev/**` in production. If it isn't on the list, Supabase falls back to the Site URL and the link breaks.
 
 **Email sending limits:** Supabase's built-in email sender only allows a few emails per hour and is meant for testing. Before real teams start signing up, set up custom SMTP (any provider, e.g. Resend or your school's mail) under **Authentication → Emails → SMTP Settings**.
 
