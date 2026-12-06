@@ -49,7 +49,12 @@ export default async function TrackPage({ params }: PageProps<"/games/[id]/track
           <Link href={`/admin/games?season=${game.season_id}`} className="text-zinc-500 hover:underline">
             ← Games
           </Link>
-          <span className="text-zinc-500">{game.seasons.label}</span>
+          <span className="flex items-center gap-3 text-zinc-500">
+            <Link href={`/games/${game.id}`} className="hover:underline">
+              Public view
+            </Link>
+            <span>{game.seasons.label}</span>
+          </span>
         </div>
         {roster.length === 0 ? (
           <div className="rounded-xl border border-dashed border-zinc-300 bg-white p-8 text-center dark:border-zinc-700 dark:bg-zinc-900">

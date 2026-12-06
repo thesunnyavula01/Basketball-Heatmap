@@ -122,7 +122,9 @@ Cloudflare handles two kinds of variables differently. `NEXT_PUBLIC_*` values ar
 
 **Check:** log about 20 shots on a tablet-sized screen. Each shot's position, player and result are stored correctly, 3-pointers near the arc and in the corners are classified correctly, and Undo works.
 
-## Phase 6: Public charts and stats (MaxPreps feel)
+## Phase 6: Public charts and stats (MaxPreps feel) ✅ built (2026-12-05)
+**As built:** `components/shot-chart-explorer.tsx` is the one chart component used on every public page. It has three views (Shot chart, Zones, Heat), and its filters (player, game, period, makes/misses) run in the browser, so every view updates together. The season is picked with `?season=` on `/season` and `/players/[id]`. Zones live in `lib/zones.ts`. Corner threes are threes below 14 ft (or below the corner break, if that is higher), and "top" threes are within 30° of straight on. Each zone is colored against a baseline FG% (high school, or a college/NBA set), and a full color means ±15 points. If only makes or misses are shown, zones switch to "share of shots", because FG% means nothing there. On the seeded data, a browser check confirmed that every shot sits in exactly one drawn zone and that every zone's count matches its label. The Heat view is a Gaussian density on a 1 ft grid. Data helpers (`lib/data.ts`) page past PostgREST's 1,000-row limit. `/season` is the full team view (charts, season stats, schedule). `/games/[id]` adds logged points by period and refreshes itself through Realtime while a game is live. GP means games with at least one logged attempt, because minutes aren't tracked. Misses are now drawn as hollow rings, on the tracker too.
+
 - **Shot chart view:** makes as filled team-colored dots and misses as hollow gray circles, matching the legend in the reference image.
 - **Heatmap view:** a zone chart (restricted area, paint, left/right mid-range, left/right/top 3, left/right corner 3) colored cold to hot by FG% against a baseline, with "FGM/FGA · %" in each zone. A dot-density heat layer is also available.
 - Filters: player, game, season, period, and makes or misses.

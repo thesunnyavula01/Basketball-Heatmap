@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { createPublicClient } from "@/lib/supabase/server";
 import { formatHeight, getCurrentSeason, getTeam, gradeLabel } from "@/lib/team";
 
@@ -46,7 +47,9 @@ export default async function PlayersPage() {
               <tr key={p.id} className={i % 2 ? "bg-zinc-50 dark:bg-zinc-900/50" : ""}>
                 <td className="px-4 py-2.5 font-mono text-base font-bold">{p.jersey_number ?? "—"}</td>
                 <td className="px-4 py-2.5 font-semibold">
-                  {p.first_name} {p.last_name}
+                  <Link href={`/players/${p.id}`} className="text-[var(--brand)] hover:underline dark:text-inherit">
+                    {p.first_name} {p.last_name}
+                  </Link>
                 </td>
                 <td className="px-4 py-2.5">{p.position ?? "—"}</td>
                 <td className="px-4 py-2.5">{gradeLabel(p.grade)}</td>
@@ -63,7 +66,6 @@ export default async function PlayersPage() {
           </tbody>
         </table>
       </div>
-      <p className="mt-3 text-xs text-zinc-500">Player profiles with shot charts arrive in Phase 6.</p>
     </main>
   );
 }

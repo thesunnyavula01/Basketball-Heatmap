@@ -62,3 +62,49 @@ export function pct(made: number, att: number) {
 export function periodLabel(p: number) {
   return p <= 4 ? `Q${p}` : p === 5 ? "OT" : `${p - 4}OT`;
 }
+
+type Keyed = { player_id: string; game_id: string; period: number };
+
+/** Lines grouped by any key (game id, player id, period), e.g. a player's game log. */
+export function linesBy<K>(
+  shots: (ShotLike & Keyed)[],
+  freeThrows: (FreeThrowLike & Keyed)[],
+  key: (row: Keyed) => K,
+) {
+  const out = new Map<K, StatLine>();
+  const lineFor = (k: K) => {
+    let l = out.get(k);
+    if (!l) out.set(k, (l = emptyLine()));
+    return l;
+  };
+  for (const s of shots) add(lineFor(key(s)), s);
+  for (const f of freeThrows) add(lineFor(key(f)), undefined, f);
+  return out;
+}
+
+export type SeasonLine = StatLine & { gp: number };
+
+/**
+ * Season totals per player. Games played counts games with at least one
+ * logged attempt (the app doesn't track minutes or appearances).
+ */
+export function seasonLines(
+  shots: (ShotLike & Keyed)[],
+  freeThrows: (FreeThrowLike & Keyed)[],
+) {
+  const totals = linesBy(shots, freeThrows, (r) => r.player_id);
+  const games = new Map<string, Set<string>>();
+  for (const r of [...shots, ...freeThrows]) {
+    let set = games.get(r.player_id);
+    if (!set) games.set(r.player_id, (set = new Set()));
+    set.add(r.game_id);
+  }
+  const out = new Map<string, SeasonLine>();
+  for (const [id, line] of totals) out.set(id, { ...line, gp: games.get(id)?.size ?? 0 });
+  return out;
+}
+
+/** Per-game average, one decimal. */
+export function perGame(total: number, gp: number) {
+  return gp ? (total / gp).toFixed(1) : "—";
+}

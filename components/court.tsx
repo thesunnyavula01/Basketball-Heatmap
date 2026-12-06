@@ -49,7 +49,7 @@ export function Court({
   onCourtClick?: (pt: { x: number; y: number }) => void;
   onShotClick?: (id: string) => void;
   className?: string;
-  /** Extra SVG layers (heatmap zones in Phase 6), drawn under the dots */
+  /** Extra SVG layers (heatmap zones, shot density), drawn over the lines and under the dots */
   children?: ReactNode;
 }) {
   const svgRef = useRef<SVGSVGElement>(null);
@@ -123,7 +123,7 @@ export function Court({
             cx={s.x_ft}
             cy={sy(s.y_ft)}
             r={s.highlighted ? 1.05 : 0.75}
-            fill={s.made ? "var(--brand, #0b3d91)" : "rgba(156,163,175,0.25)"}
+            fill={s.made ? "var(--brand, #0b3d91)" : "transparent"}
             stroke={s.highlighted ? "#facc15" : s.made ? "#ffffff" : "#9ca3af"}
             strokeWidth={s.highlighted ? 0.3 : s.made ? 0.12 : 0.22}
             opacity={s.faded ? 0.5 : 1}
@@ -159,7 +159,7 @@ export function CourtLegend() {
         <span className="inline-block h-3 w-3 rounded-full border border-white bg-[var(--brand)]" /> makes
       </span>
       <span className="flex items-center gap-1.5">
-        <span className="inline-block h-3 w-3 rounded-full border-2 border-zinc-400 bg-zinc-400/25" /> misses
+        <span className="inline-block h-3 w-3 rounded-full border-2 border-zinc-400 bg-transparent" /> misses
       </span>
     </div>
   );

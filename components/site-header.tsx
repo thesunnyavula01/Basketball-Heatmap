@@ -6,7 +6,7 @@ import { getCurrentUser } from "@/lib/auth";
 export function SiteHeader({ teamName, logoUrl }: { teamName: string | null; logoUrl: string | null }) {
   return (
     <header className="border-b-4 border-[var(--brand-2)] bg-[var(--brand)] text-[var(--brand-text)]">
-      <div className="mx-auto flex h-14 w-full max-w-5xl items-center justify-between gap-4 px-4">
+      <div className="mx-auto flex h-14 w-full max-w-6xl items-center justify-between gap-4 px-4">
         <div className="flex min-w-0 items-center gap-5">
           <Link href="/" className="flex min-w-0 items-center gap-2 text-lg font-extrabold tracking-tight">
             {logoUrl && (
@@ -16,16 +16,30 @@ export function SiteHeader({ teamName, logoUrl }: { teamName: string | null; log
             <span className="truncate">{teamName ?? "Shot Chart"}</span>
           </Link>
           <nav className="hidden items-center gap-1 text-sm sm:flex">
-            <Link href="/players" className="rounded-md px-3 py-1.5 font-medium hover:bg-white/15">
-              Roster
-            </Link>
+            <NavLinks />
           </nav>
         </div>
         <Suspense fallback={<span className="text-sm opacity-70">…</span>}>
           <AccountMenu />
         </Suspense>
       </div>
+      <nav className="mx-auto flex w-full max-w-6xl gap-1 overflow-x-auto px-2 pb-1.5 text-sm sm:hidden">
+        <NavLinks />
+      </nav>
     </header>
+  );
+}
+
+function NavLinks() {
+  return (
+    <>
+      <Link href="/season" className="whitespace-nowrap rounded-md px-3 py-1.5 font-medium hover:bg-white/15">
+        Shot charts
+      </Link>
+      <Link href="/players" className="whitespace-nowrap rounded-md px-3 py-1.5 font-medium hover:bg-white/15">
+        Roster
+      </Link>
+    </>
   );
 }
 
