@@ -1,19 +1,36 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { getMyTeams, textOn } from "@/lib/team";
 
 export default async function Home({ searchParams }: PageProps<"/">) {
-  const user = await getCurrentUser();
-  if (!user) return <Landing />;
-
   const params = await searchParams;
+
+  // If Supabase's email link lands here (e.g. the redirect wasn't allow-listed),
+  // pass its token on to the confirm route so the user still gets signed in.
+  const code = typeof params.code === "string" ? params.code : null;
+  const tokenHash = typeof params.token_hash === "string" ? params.token_hash : null;
+  if (code || tokenHash) {
+    const qs = new URLSearchParams();
+    if (code) qs.set("code", code);
+    if (tokenHash) qs.set("token_hash", tokenHash);
+    if (typeof params.type === "string") qs.set("type", params.type);
+    redirect(`/auth/confirm?${qs}`);
+  }
+
+  const confirmed = params.confirmed === "1";
+  const user = await getCurrentUser();
+  if (!user) return <Landing confirmed={confirmed} />;
+
   const teams = await getMyTeams();
   const notice =
     params.notice === "team_deleted"
       ? "Team deleted."
       : params.notice === "left_team"
         ? "You left the team."
-        : params.welcome === "1"
+        : confirmed
+          ? "Email confirmed. You're signed in. Create your team to get started."
+          : params.welcome === "1"
           ? "Password saved. You're all set."
           : null;
 
@@ -99,7 +116,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
   );
 }
 
-function Landing() {
+function Landing({ confirmed }: { confirmed: boolean }) {
   const steps = [
     { title: "Create your team", body: "Name, colors and logo. Every page follows your colors." },
     { title: "Add players and games", body: "Build the roster, schedule games, add seasons as you go." },
@@ -108,6 +125,11 @@ function Landing() {
   ];
   return (
     <main className="flex-1">
+      {confirmed && (
+        <p role="status" className="bg-emerald-50 px-4 py-3 text-center text-sm text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">
+          Email confirmed. <Link href="/login" className="font-semibold underline">Sign in</Link> to continue.
+        </p>
+      )}
       <section className="bg-zinc-950 text-white">
         <div className="mx-auto max-w-5xl px-4 py-16 sm:py-24">
           <h1 className="max-w-2xl text-4xl font-black tracking-tight sm:text-5xl">Shot charts and heatmaps for your basketball team.</h1>

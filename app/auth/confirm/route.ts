@@ -30,5 +30,10 @@ export async function GET(request: NextRequest) {
     ok = !error;
   }
 
-  return NextResponse.redirect(new URL(ok ? next : "/login?error=link_invalid", origin));
+  if (!ok) return NextResponse.redirect(new URL("/login?error=link_invalid", origin));
+
+  // Tell the landing page the email was confirmed (not for password resets)
+  const target = new URL(next, origin);
+  if (type !== "recovery" && type !== "invite" && next === "/") target.searchParams.set("confirmed", "1");
+  return NextResponse.redirect(target);
 }
