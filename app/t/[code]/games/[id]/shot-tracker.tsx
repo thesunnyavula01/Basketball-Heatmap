@@ -369,7 +369,7 @@ export function ShotTracker({
               {periodLabel(period)} only
             </label>
           </div>
-          <Court rule={rule} shots={visibleShots} marker={pending} onCourtClick={onCourtClick} onShotClick={onShotClick} className="rounded-lg" />
+          <Court rule={rule} shots={visibleShots} marker={pending} onCourtClick={onCourtClick} onShotClick={onShotClick} flipped className="rounded-lg" />
           <div className="flex items-center justify-between px-1">
             <CourtLegend />
             <span className="text-xs text-zinc-500">

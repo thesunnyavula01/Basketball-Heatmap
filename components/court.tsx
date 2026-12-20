@@ -16,8 +16,9 @@ import {
 
 /**
  * SVG half court drawn in feet, baseline at the bottom (like a broadcast
- * shot chart). Court coordinates: x 0→50 left→right, y 0→47 baseline→half
- * court. SVG y grows downward, so svgY = 47 - y.
+ * shot chart), or rotated 180° with `flipped` so the basket is at the top.
+ * Court coordinates: x 0→50 left→right, y 0→47 baseline→half court. SVG y
+ * grows downward, so svgY = 47 - y.
  */
 
 export type CourtShot = {
@@ -40,6 +41,7 @@ export function Court({
   onCourtClick,
   onShotClick,
   className,
+  flipped = false,
   children,
 }: {
   rule?: ThreePointRule;
@@ -49,14 +51,17 @@ export function Court({
   onCourtClick?: (pt: { x: number; y: number }) => void;
   onShotClick?: (id: string) => void;
   className?: string;
+  /** Rotate the court 180° so the basket sits at the top (easier for a scorer logging shots) */
+  flipped?: boolean;
   /** Extra SVG layers (heatmap zones, shot density), drawn over the lines and under the dots */
   children?: ReactNode;
 }) {
-  const svgRef = useRef<SVGSVGElement>(null);
+  // Clicks are mapped through the court group, so its 180° rotation is undone automatically
+  const courtRef = useRef<SVGGElement>(null);
 
   function handleClick(e: React.MouseEvent<SVGSVGElement>) {
-    if (!onCourtClick || !svgRef.current) return;
-    const ctm = svgRef.current.getScreenCTM();
+    if (!onCourtClick || !courtRef.current) return;
+    const ctm = courtRef.current.getScreenCTM();
     if (!ctm) return;
     const pt = new DOMPoint(e.clientX, e.clientY).matrixTransform(ctm.inverse());
     const { x, y } = clampToCourt(pt.x, COURT_LENGTH - pt.y);
@@ -71,7 +76,6 @@ export function Court({
 
   return (
     <svg
-      ref={svgRef}
       viewBox={`${-PAD} ${-PAD} ${COURT_WIDTH + PAD * 2} ${COURT_LENGTH + PAD * 2}`}
       className={`block h-auto w-full touch-manipulation select-none ${onCourtClick ? "cursor-crosshair" : ""} ${className ?? ""}`}
       onClick={handleClick}
@@ -80,73 +84,76 @@ export function Court({
     >
       <rect x={-PAD} y={-PAD} width={COURT_WIDTH + PAD * 2} height={COURT_LENGTH + PAD * 2} fill="#161616" />
 
-      <g fill="none" stroke="#e5e5e5" strokeWidth={0.12} strokeLinecap="round">
-        {/* Sidelines, baseline and half-court line */}
-        <rect x={0} y={0} width={COURT_WIDTH} height={COURT_LENGTH} />
-        {/* Center circle (lower half) */}
-        <path d={`M ${RIM.x - 6} 0 A 6 6 0 0 0 ${RIM.x + 6} 0`} />
-        {/* Lane */}
-        <rect x={laneL} y={sy(FREE_THROW_LINE_Y)} width={lane} height={FREE_THROW_LINE_Y} />
-        {/* Free-throw circle: solid outside the lane, dashed inside */}
-        <path d={`M ${RIM.x - 6} ${sy(FREE_THROW_LINE_Y)} A 6 6 0 0 1 ${RIM.x + 6} ${sy(FREE_THROW_LINE_Y)}`} />
-        <path
-          d={`M ${RIM.x - 6} ${sy(FREE_THROW_LINE_Y)} A 6 6 0 0 0 ${RIM.x + 6} ${sy(FREE_THROW_LINE_Y)}`}
-          strokeDasharray="1 0.9"
-        />
-        {/* Lane-line hash marks */}
-        {[7, 8, 11, 14].map((y) => (
-          <g key={y}>
-            <line x1={laneL - 0.7} y1={sy(y)} x2={laneL} y2={sy(y)} />
-            <line x1={laneR} y1={sy(y)} x2={laneR + 0.7} y2={sy(y)} />
-          </g>
-        ))}
-        {/* Restricted-area arc (not used in high school) */}
-        {rule !== "hs" && (
-          <path d={`M ${RIM.x - 4} ${sy(RIM.y)} A 4 4 0 0 1 ${RIM.x + 4} ${sy(RIM.y)}`} />
-        )}
-        {/* Three-point line: straight corners, then the arc */}
-        <path
-          d={`M ${RIM.x - corner} ${sy(0)} L ${RIM.x - corner} ${sy(breakY)} A ${radius} ${radius} 0 0 1 ${RIM.x + corner} ${sy(breakY)} L ${RIM.x + corner} ${sy(0)}`}
-        />
-        {/* Backboard and rim */}
-        <line x1={RIM.x - 3} y1={sy(BACKBOARD_Y)} x2={RIM.x + 3} y2={sy(BACKBOARD_Y)} strokeWidth={0.2} />
-        <circle cx={RIM.x} cy={sy(RIM.y)} r={0.75} />
-      </g>
+      <g ref={courtRef} transform={flipped ? `rotate(180 ${COURT_WIDTH / 2} ${COURT_LENGTH / 2})` : undefined}>
 
-      {children}
-
-      {/* Shots: makes filled in team color, misses as gray rings */}
-      <g>
-        {shots.map((s) => (
-          <circle
-            key={s.id}
-            cx={s.x_ft}
-            cy={sy(s.y_ft)}
-            r={s.highlighted ? 1.05 : 0.75}
-            fill={s.made ? "var(--brand, #0b3d91)" : "transparent"}
-            stroke={s.highlighted ? "#facc15" : s.made ? "#ffffff" : "#9ca3af"}
-            strokeWidth={s.highlighted ? 0.3 : s.made ? 0.12 : 0.22}
-            opacity={s.faded ? 0.5 : 1}
-            className={onShotClick ? "cursor-pointer" : undefined}
-            onClick={
-              onShotClick
-                ? (e) => {
-                    e.stopPropagation();
-                    onShotClick(s.id);
-                  }
-                : undefined
-            }
+        <g fill="none" stroke="#e5e5e5" strokeWidth={0.12} strokeLinecap="round">
+          {/* Sidelines, baseline and half-court line */}
+          <rect x={0} y={0} width={COURT_WIDTH} height={COURT_LENGTH} />
+          {/* Center circle (lower half) */}
+          <path d={`M ${RIM.x - 6} 0 A 6 6 0 0 0 ${RIM.x + 6} 0`} />
+          {/* Lane */}
+          <rect x={laneL} y={sy(FREE_THROW_LINE_Y)} width={lane} height={FREE_THROW_LINE_Y} />
+          {/* Free-throw circle: solid outside the lane, dashed inside */}
+          <path d={`M ${RIM.x - 6} ${sy(FREE_THROW_LINE_Y)} A 6 6 0 0 1 ${RIM.x + 6} ${sy(FREE_THROW_LINE_Y)}`} />
+          <path
+            d={`M ${RIM.x - 6} ${sy(FREE_THROW_LINE_Y)} A 6 6 0 0 0 ${RIM.x + 6} ${sy(FREE_THROW_LINE_Y)}`}
+            strokeDasharray="1 0.9"
           />
-        ))}
-      </g>
-
-      {marker && (
-        <g pointerEvents="none">
-          <circle cx={marker.x} cy={sy(marker.y)} r={1.1} fill="none" stroke="#facc15" strokeWidth={0.3} />
-          <line x1={marker.x - 1.8} y1={sy(marker.y)} x2={marker.x + 1.8} y2={sy(marker.y)} stroke="#facc15" strokeWidth={0.12} />
-          <line x1={marker.x} y1={sy(marker.y) - 1.8} x2={marker.x} y2={sy(marker.y) + 1.8} stroke="#facc15" strokeWidth={0.12} />
+          {/* Lane-line hash marks */}
+          {[7, 8, 11, 14].map((y) => (
+            <g key={y}>
+              <line x1={laneL - 0.7} y1={sy(y)} x2={laneL} y2={sy(y)} />
+              <line x1={laneR} y1={sy(y)} x2={laneR + 0.7} y2={sy(y)} />
+            </g>
+          ))}
+          {/* Restricted-area arc (not used in high school) */}
+          {rule !== "hs" && (
+            <path d={`M ${RIM.x - 4} ${sy(RIM.y)} A 4 4 0 0 1 ${RIM.x + 4} ${sy(RIM.y)}`} />
+          )}
+          {/* Three-point line: straight corners, then the arc */}
+          <path
+            d={`M ${RIM.x - corner} ${sy(0)} L ${RIM.x - corner} ${sy(breakY)} A ${radius} ${radius} 0 0 1 ${RIM.x + corner} ${sy(breakY)} L ${RIM.x + corner} ${sy(0)}`}
+          />
+          {/* Backboard and rim */}
+          <line x1={RIM.x - 3} y1={sy(BACKBOARD_Y)} x2={RIM.x + 3} y2={sy(BACKBOARD_Y)} strokeWidth={0.2} />
+          <circle cx={RIM.x} cy={sy(RIM.y)} r={0.75} />
         </g>
-      )}
+
+        {children}
+
+        {/* Shots: makes filled in team color, misses as gray rings */}
+        <g>
+          {shots.map((s) => (
+            <circle
+              key={s.id}
+              cx={s.x_ft}
+              cy={sy(s.y_ft)}
+              r={s.highlighted ? 1.05 : 0.75}
+              fill={s.made ? "var(--brand, #0b3d91)" : "transparent"}
+              stroke={s.highlighted ? "#facc15" : s.made ? "#ffffff" : "#9ca3af"}
+              strokeWidth={s.highlighted ? 0.3 : s.made ? 0.12 : 0.22}
+              opacity={s.faded ? 0.5 : 1}
+              className={onShotClick ? "cursor-pointer" : undefined}
+              onClick={
+                onShotClick
+                  ? (e) => {
+                      e.stopPropagation();
+                      onShotClick(s.id);
+                    }
+                  : undefined
+              }
+            />
+          ))}
+        </g>
+
+        {marker && (
+          <g pointerEvents="none">
+            <circle cx={marker.x} cy={sy(marker.y)} r={1.1} fill="none" stroke="#facc15" strokeWidth={0.3} />
+            <line x1={marker.x - 1.8} y1={sy(marker.y)} x2={marker.x + 1.8} y2={sy(marker.y)} stroke="#facc15" strokeWidth={0.12} />
+            <line x1={marker.x} y1={sy(marker.y) - 1.8} x2={marker.x} y2={sy(marker.y) + 1.8} stroke="#facc15" strokeWidth={0.12} />
+          </g>
+        )}
+      </g>
     </svg>
   );
 }
